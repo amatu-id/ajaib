@@ -8,13 +8,14 @@
 <meta name="description" content="Dashboard rekomendasi trading spot kripto & saham IDX berbasis indikator chart Ajaib (MA, EMA, BOLL, MACD, RSI, KDJ, SAR, Volume): ranking peluang naik >30% s/d >1000%, performa strategi, daftar hindari, hype & berita, kalender.">
 <meta name="theme-color" content="#0c0f14">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230c0f14'/%3E%3Cpath d='M10 46 L24 32 L33 39 L52 18' fill='none' stroke='%2330d18b' stroke-width='6' stroke-linecap='round' stroke-linejoin='round'/%3E%3Ccircle cx='52' cy='18' r='5' fill='%23ffd166'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="style.css?v=3">
+<link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
 <header class="top">
   <div class="brand"><svg viewBox="0 0 64 64" width="22" height="22"><path d="M10 46 L24 32 L33 39 L52 18" fill="none" stroke="#30d18b" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="52" cy="18" r="6" fill="#ffd166"/></svg><b>Radar Spot</b><span class="sub">untuk trading di Ajaib · indikator ala Ajaib</span></div>
   <nav id="tabs">
     <button data-t="home" class="on">Ringkasan</button>
+    <button data-t="watch">★ Watching<span id="wbadge"></span></button>
     <button data-t="rank">Ranking</button>
     <button data-t="perf">Strategi</button>
     <button data-t="avoid">Hindari</button>
@@ -31,7 +32,8 @@
 <main id="view"><div class="loading">Memuat data…</div></main>
 <aside id="drawer" class="drawer" aria-hidden="true"><div class="dw-in" id="dw"></div></aside>
 <div id="scrim" class="scrim"></div>
+<div id="toast" class="toast"></div>
 <footer class="foot">Bukan nasihat keuangan dan tidak berafiliasi dengan Ajaib. Peluang = frekuensi historis pada kondisi indikator serupa (data Binance, Indodax, Yahoo Finance), bukan jaminan. Biaya Ajaib yang dipakai: saham beli 0,1513% / jual 0,2513%, kripto ±0,25% per transaksi (estimasi, cek aplikasi). Data diperbarui otomatis setiap ±4 jam.</footer>
-<script src="app.js?v=3"></script>
+<script src="app.js?v=4"></script>
 </body>
 </html>

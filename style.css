@@ -156,3 +156,49 @@ canvas.eq{width:100%;height:260px;display:block}
 .chips button{border:1px solid var(--line);background:var(--bg2);border-radius:20px;padding:4px 12px;font-size:12.5px;color:var(--mut)}
 .chips button.on{border-color:var(--up);color:var(--tx);background:rgba(48,209,139,.08)}
 .mk.u{background:rgba(167,139,250,.15);color:var(--vio)}
+
+/* watching ★ */
+.star{color:var(--dim);font-size:14px;line-height:1;padding:0 5px 0 0;vertical-align:0;transition:color .12s,transform .12s}
+.star:hover{color:var(--gold);transform:scale(1.15)}
+.star.on{color:var(--gold)}
+.dw-hd .dw-star{margin-left:auto}.dw-hd .dw-star+.x{margin-left:0}
+.dw-hd .dw-star .star{font-size:22px;padding:0 4px}
+#wbadge.wb{display:inline-block;min-width:16px;padding:0 5px;margin-left:5px;border-radius:9px;background:var(--bg3);color:var(--mut);font-size:11px;line-height:16px;text-align:center}
+#wbadge.wb:empty{display:none}
+#wbadge.wb.hot{background:var(--dn);color:#fff}
+.gold-t{color:var(--gold)}
+.wban{margin-bottom:14px;cursor:pointer;border-color:rgba(255,209,102,.35)}
+.wempty{text-align:center;padding:40px 20px;max-width:620px;margin:30px auto}
+.wempty h2{margin:6px 0}
+.wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px}
+.wc{display:flex;flex-direction:column;gap:6px;border-left:3px solid var(--line)}
+.wc.lv-exit{border-left-color:var(--dn);background:linear-gradient(90deg,rgba(255,92,108,.06),transparent 40%) var(--bg2)}
+.wc.lv-tp{border-left-color:var(--gold)}
+.wc.lv-warn{border-left-color:var(--warn)}
+.wc.lv-hold{border-left-color:var(--up)}
+.wc-hd{display:flex;align-items:center;gap:4px;cursor:pointer}
+.wc-hd .sym{font-size:16px}
+.wc-hd .wl{margin-left:8px;font-weight:600;letter-spacing:.03em}
+.wc-hd .r,.wc-sub .r{margin-left:auto;font-size:15px}
+.wc-sub{display:flex;align-items:center;gap:8px;font-size:12.5px}
+.wc-sub .r{font-size:13px}
+.wc canvas{width:100%;height:70px;display:block}
+.wc-lv{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;font-family:var(--mono)}
+.wc-lv i{display:inline-block;width:10px;height:2px;margin-right:4px;vertical-align:3px}
+.wc-act{font-size:13px;background:var(--bg3);border-radius:8px;padding:7px 10px;color:#d6dde8}
+.lv-exit .wc-act{background:rgba(255,92,108,.12)}.lv-tp .wc-act{background:rgba(255,209,102,.1)}.lv-warn .wc-act{background:rgba(255,181,71,.09)}
+.wc-why{margin:0;padding-left:16px;font-size:12.5px;color:var(--mut)}
+.wc-why li{margin:1px 0}
+.wc-why li.bear{color:#ff97a1}.wc-why li.gold{color:var(--gold)}.wc-why li.warn{color:#ffcd85}.wc-why li.bull{color:#7ee8b8}
+.wc-in{display:grid;grid-template-columns:1.2fr 1.1fr 1fr;gap:6px;margin-top:4px}
+.wc-in label{font-size:11px;color:var(--dim);display:flex;flex-direction:column;gap:2px;min-width:0}
+.wc-in input{background:var(--bg);border:1px solid var(--line);color:var(--tx);border-radius:7px;padding:5px 7px;font:inherit;font-size:12.5px;font-family:var(--mono);min-width:0;width:100%;color-scheme:dark}
+.btn{border:1px solid var(--line);background:var(--bg2);border-radius:8px;padding:6px 12px;font-size:13px}
+.btn:hover{border-color:var(--gold)}
+.wblk{border:1px solid var(--line);border-left:3px solid var(--up);border-radius:10px;padding:10px 12px;margin:12px 0 4px;display:flex;flex-direction:column;gap:6px}
+.wblk.lv-exit{border-left-color:var(--dn)}.wblk.lv-tp{border-left-color:var(--gold)}.wblk.lv-warn{border-left-color:var(--warn)}
+.wb-hd{font-size:12.5px}
+.toast{position:fixed;left:50%;bottom:calc(22px + env(safe-area-inset-bottom));transform:translate(-50%,20px);background:#1e2735;border:1px solid var(--line);color:var(--tx);padding:10px 16px;border-radius:10px;font-size:13px;z-index:40;opacity:0;pointer-events:none;transition:opacity .2s,transform .2s;white-space:pre-line;max-width:min(560px,92vw);box-shadow:0 8px 30px rgba(0,0,0,.4)}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+@media (max-width:1100px){.wk{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:720px){.wgrid{grid-template-columns:1fr}.wk{grid-template-columns:repeat(3,minmax(0,1fr))}.wk .kpi .v{font-size:18px}}

@@ -48,19 +48,22 @@ for sec, syms in {
         SECTOR_C.setdefault(s, sec)
 
 STOCKS = {
-    'Perbankan': 'BBCA BBRI BMRI BBNI BRIS BBTN ARTO BBYB BNGA PNBN BTPS BJBR BJTM',
-    'Energi & Batubara': 'ADRO AADI PTBA ITMG HRUM INDY BUMI DEWA DOID MEDC PGAS AKRA ELSA ENRG RAJA RATU PTRO CUAN BREN PGEO DSSA TOBA ADMR',
+    'Perbankan': 'BBCA BBRI BMRI BBNI BRIS BBTN ARTO BBYB BNGA PNBN BTPS BJBR BJTM NISP ADMF BFIN',
+    'Energi & Batubara': 'ADRO AADI PTBA ITMG HRUM INDY BUMI DEWA DOID MEDC PGAS AKRA ELSA ENRG RAJA RATU PTRO CUAN BREN PGEO DSSA TOBA ADMR GEMS BSSR MCOL BYAN ABMM KKGI POWR',
     'Logam & Tambang': 'ANTM INCO MDKA MBMA NCKL TINS AMMN BRMS PSAB EMAS ARCI',
     'Industri Dasar': 'TPIA BRPT INKP TKIM SMGR INTP ESSA AVIA MARK',
-    'Konsumer': 'UNVR ICBP INDF MYOR CPIN JPFA KLBF SIDO AMRT MIDI ACES MAPI MAPA ERAA HMSP GGRM ULTJ CMRY',
-    'Teknologi & Telko': 'TLKM ISAT EXCL TOWR MTEL GOTO BUKA EMTK BELI DCII WIFI MLPT',
-    'Properti & Konstruksi': 'PANI CTRA BSDE PWON SMRA JSMR PTPP ADHI',
-    'Otomotif & Industri': 'ASII UNTR AUTO',
+    'Konsumer': 'UNVR ICBP INDF MYOR CPIN JPFA KLBF SIDO AMRT MIDI ACES MAPI MAPA ERAA HMSP GGRM ULTJ CMRY LPPF MLBI DLTA TSPC CLEB',
+    'Teknologi & Telko': 'TLKM ISAT EXCL TOWR MTEL GOTO BUKA EMTK BELI DCII WIFI MLPT TBIG MTDL',
+    'Properti & Konstruksi': 'PANI CTRA BSDE PWON SMRA JSMR PTPP ADHI TOTL DMAS JRPT',
+    'Otomotif & Industri': 'ASII UNTR AUTO MPMX SMSM HEXA',
     'Kesehatan': 'MIKA HEAL SILO',
     'Agribisnis': 'AALI LSIP DSNG TAPG SSMS',
-    'Transportasi': 'BIRD SMDR TMAS ASSA GIAA',
+    'Transportasi': 'BIRD SMDR TMAS ASSA GIAA IPCC',
     'Media & Lainnya': 'SCMA MNCN CDIA SUPA COIN SRTG',
 }
+# Saham AS (tersedia sebagian di Ajaib Saham AS — cek di aplikasi): pembayar dividen bulanan / kuartalan populer
+US_DIV = ('O MAIN STAG AGNC EPR LTC ADC ARCC JEPI JEPQ QYLD XYLD SCHD VYM DIVO SPHD DGRO HDV '
+          'KO PEP JNJ PG XOM CVX VZ T ABBV MO PM AAPL MSFT HD MCD PFE JPM WMT IBM').split()
 SECTOR_S = {s: sec for sec, syms in STOCKS.items() for s in syms.split()}
 
 
@@ -141,7 +144,7 @@ def crypto_bars(base):
 
 
 def stock_bars(tk):
-    sym = urllib.parse.quote(tk + '.JK' if not tk.startswith('^') else tk)
+    sym = urllib.parse.quote(tk[3:] if tk.startswith('US:') else tk if tk.startswith('^') else tk + '.JK')
     j = get(f'https://query1.finance.yahoo.com/v8/finance/chart/{sym}?range=5y&interval=1d&events=div')
     res = j['chart']['result'][0]
     meta = res.get('meta', {})
@@ -152,13 +155,13 @@ def stock_bars(tk):
         o, h, l, c, v = (q[k][i] for k in ('open', 'high', 'low', 'close', 'volume'))
         if None in (o, h, l, c) or c <= 0:
             continue
-        d = dt.datetime.fromtimestamp(t, WIB).strftime('%Y-%m-%d')
+        d = dt.datetime.fromtimestamp(t, dt.timezone.utc if tk.startswith('US:') else WIB).strftime('%Y-%m-%d')
         if rows and rows[-1][0] == d:
             rows.pop()
         rows.append((d, o, h, l, c, (v or 0) * c))  # nilai transaksi (Rp)
     divs = []
     for ev in (res.get('events') or {}).get('dividends', {}).values():
-        divs.append((dt.datetime.fromtimestamp(ev['date'], WIB).strftime('%Y-%m-%d'), ev['amount']))
+        divs.append((dt.datetime.fromtimestamp(ev['date'], dt.timezone.utc if tk.startswith('US:') else WIB).strftime('%Y-%m-%d'), ev['amount']))
     divs.sort()
     return {'rows': rows, 'name': meta.get('longName') or meta.get('shortName') or tk, 'divs': divs}
 
@@ -686,6 +689,37 @@ def match_news(news, assets, cg_names):
     return hits
 
 
+# ---------------------------------------------------------------- dividen
+def div_stats(sym, mkt, name, rows, divs, sector=None):
+    if not divs or len(rows) < 60:
+        return None
+    td = TODAY.isoformat()
+    px = rows[-1][4]
+    y0 = TODAY.year
+    since = (TODAY - dt.timedelta(days=365)).isoformat()
+    ttm = [(d, a) for d, a in divs if d > since]
+    first = rows[0][0]
+    yrs = [y for y in (y0 - 3, y0 - 2, y0 - 1) if first <= f'{y}-01-20']
+    cnt = {y: sum(1 for d, _ in divs if d[:4] == str(y)) for y in yrs}
+    amt = {y: sum(a for d, a in divs if d[:4] == str(y)) for y in yrs}
+    n_avg = sum(cnt.values()) / len(cnt) if cnt else len(ttm)
+    n = round(n_avg) if len(cnt) >= 2 else len(ttm)
+    freq = 'Bulanan' if n >= 10 else 'Kuartalan' if n >= 4 else f'{n}× setahun' if n >= 2 else '1× setahun'
+    nxt = sorted(add_days(d, 365) for d, _ in divs if add_days(d, 365) >= td)
+    i = len(rows) - 1
+    I = indicators(rows)
+    sg = signals(I, i)
+    j = max(0, i - (252 if mkt == 'saham' else 252))
+    grow = None
+    if len(yrs) >= 2 and amt[yrs[-2]]:
+        grow = amt[yrs[-1]] / amt[yrs[-2]] - 1
+    return {'sym': sym, 'm': mkt, 'name': name, 'sector': sector, 'px': px, 'cur': 'IDR' if mkt == 'saham' else 'USD',
+            'n': n, 'nTtm': len(ttm), 'nAvg': round(n_avg, 2), 'freq': freq, 'cnt': cnt,
+            'yield': sum(a for _, a in ttm) / px if px else None, 'amtTtm': sum(a for _, a in ttm),
+            'last': list(divs[-1]), 'next': nxt[:4], 'grow': grow, 'score': sg[0] if sg else None,
+            'r365': px / rows[j][4] - 1, 'hist': [list(x) for x in ttm[-12:]]}
+
+
 # ---------------------------------------------------------------- calendar helpers
 def add_days(d, n):
     return (dt.date.fromisoformat(d) + dt.timedelta(days=n)).isoformat()
@@ -725,6 +759,15 @@ def main():
     print(' kripto bars', len(cbars), f'{time.time() - t0:.0f}s')
     stk = (list(SECTOR_S)[:lim] if lim else list(SECTOR_S)) + ['^JKSE']
     sdata = pmap(stock_bars, stk, workers=3)
+    usdata = pmap(stock_bars, ['US:' + x for x in (US_DIV[:lim] if lim else US_DIV)], workers=3)
+    usdidr = None
+    try:
+        usdidr = float(get('https://indodax.com/api/ticker/usdtidr')['ticker']['last'])
+    except Exception:
+        try:
+            usdidr = stock_bars('US:IDR=X')['rows'][-1][4]
+        except Exception as e:
+            print('kurs', e, file=sys.stderr)
     print(' saham', len(sdata), f'{time.time() - t0:.0f}s')
     cg_names, trending = {}, []
     try:
@@ -754,6 +797,18 @@ def main():
             continue
         assets.append({'sym': s, 'm': 'saham', 'name': d['name'], 'sector': SECTOR_S[s], 'rows': d['rows'],
                        'divs': d['divs']})
+    dividends = []
+    for s, d in sdata.items():
+        if s != '^JKSE' and s in SECTOR_S:
+            x = div_stats(s, 'saham', d['name'], d['rows'], d['divs'], SECTOR_S[s])
+            if x:
+                dividends.append(x)
+    for s, d in usdata.items():
+        x = div_stats(s[3:], 'us', d['name'], d['rows'], d['divs'], 'Saham AS')
+        if x:
+            dividends.append(x)
+    dividends.sort(key=lambda x: (-x['n'], -(x['yield'] or 0)))
+    print(' dividen', len(dividends), sum(x['n'] >= 2 for x in dividends), '≥2×', sum(x['n'] >= 4 for x in dividends), '≥4×')
     for a in assets:
         a['I'] = indicators(a['rows'])
         a['S'] = [signals(a['I'], i) for i in range(a['I']['n'])]
@@ -1042,17 +1097,6 @@ def main():
             cal.append({'date': td, 'market': a['m'], 'assets': [a['sym']], 'title': f"BOLL squeeze aktif — {a['sym']}",
                         'bias': 'bull', 'kind': 'proj', 'p': x['P']['p30'],
                         'note': 'Bandwidth Bollinger di titik tersempit 120 hari; breakout biasanya terjadi 1–10 hari ke depan. Pasang alert di band atas.'})
-        if a['m'] == 'saham' and a.get('divs'):
-            ld, amt = a['divs'][-1]
-            nxt = add_days(ld, 365)
-            if td <= nxt <= add_days(td, 200):
-                yld = amt / x['px']
-                cal.append({'date': nxt, 'market': 'saham', 'assets': [a['sym']], 'kind': 'div', 'bias': 'bull',
-                            'title': f"Perkiraan ex-dividen {a['sym']} (±{yld * 100:.1f}%)",
-                            'note': f"Berdasarkan ex-date tahun lalu {ld} (Rp{amt:,.0f}). Saham dividen sering naik menjelang cum date; tanggal resmi diumumkan emiten."})
-                cal.append({'date': add_days(nxt, -21), 'market': 'saham', 'assets': [a['sym']], 'kind': 'pre',
-                            'bias': 'bull', 'title': f"Pra-posisi dividen {a['sym']}",
-                            'note': f"±3 minggu sebelum perkiraan ex-date {nxt}."})
         # musiman: bulan depan secara historis kuat
         mon = defaultdict(list)
         ds, cs = I['d'], I['c']
@@ -1073,6 +1117,22 @@ def main():
                     cal.append({'date': dstr, 'market': a['m'], 'assets': [a['sym']], 'kind': 'season', 'bias': 'bull',
                                 'title': f"Bulan kuat {a['sym']} (naik {up * 100:.0f}% tahun, rata² {avg * 100:+.0f}%)",
                                 'note': f"Pola musiman {len(L)} tahun untuk bulan {mdate.month}. Skor saat ini {x['score']}."})
+    for x in dividends:
+        if not x['last'] or not x['px']:
+            continue
+        per = (x['amtTtm'] / max(1, x['nTtm'])) / x['px'] if x['nTtm'] else x['last'][1] / x['px']
+        cur = 'Rp' if x['cur'] == 'IDR' else '$'
+        for k, nd in enumerate(x['next']):
+            if nd > add_days(td, 200):
+                break
+            tag = '' if x['m'] == 'saham' else ' (Saham AS)'
+            cal.append({'date': nd, 'market': 'saham', 'assets': [x['sym']], 'kind': 'div', 'bias': 'bull',
+                        'title': f"Perkiraan ex-dividen {x['sym']}{tag} ±{per * 100:.1f}% · {x['freq']}",
+                        'note': f"Dari pola tahun lalu (ex-date terakhir {x['last'][0]}, {cur}{x['last'][1]:,.2f}). Beli paling lambat cum date (1 hari bursa sebelum ex-date); tanggal resmi diumumkan emiten."})
+            if k == 0 and x['m'] == 'saham' and per >= 0.015:
+                cal.append({'date': add_days(nd, -21), 'market': 'saham', 'assets': [x['sym']], 'kind': 'pre', 'bias': 'bull',
+                            'title': f"Pra-posisi dividen {x['sym']} (±{per * 100:.1f}%)",
+                            'note': f"±3 minggu sebelum perkiraan ex-date {nd}; saham dividen sering naik menjelang cum date."})
     for t in perf.get('kripto', {}).get('open', []) + perf.get('saham', {}).get('open', []):
         if t['in'] >= add_days(td, -10):
             mk = 'kripto' if any(t['sym'] == a['sym'] and a['m'] == 'kripto' for a in assets) else 'saham'
@@ -1082,7 +1142,7 @@ def main():
     cal.sort(key=lambda e: (e['date'], e.get('kind') != 'event'))
 
     out = {
-        'built': NOW.isoformat(), 'tiers': [{'key': k, 'thr': t, 'H': h} for k, t, h in TIERS],
+        'built': NOW.isoformat(), 'usdidr': usdidr, 'dividends': dividends, 'tiers': [{'key': k, 'thr': t, 'H': h} for k, t, h in TIERS],
         'universe': {'kripto': sum(a['m'] == 'kripto' for a in out_assets), 'saham': sum(a['m'] == 'saham' for a in out_assets)},
         'market': mstate, 'markets': markets, 'assets': out_assets, 'perf': perf, 'calib': calib,
         'avoid': avoid, 'hype': hype[:40], 'news': news[:160], 'calendar': cal,

@@ -4,8 +4,14 @@ const $$ = (s, e = document) => [...e.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const LS = 'ajaib.st';
 let D = null, BY = {}, LIVE = {};
-const ST = Object.assign({ t: 'home', m: 'all', tier: 'p100', q: '', sec: '', minS: 0, setup: '', sort: null, dir: -1, calM: null, calSel: null }, JSON.parse(localStorage.getItem(LS) || '{}'));
-const save = () => localStorage.setItem(LS, JSON.stringify({ t: ST.t, m: ST.m, tier: ST.tier, minS: ST.minS }));
+const ST = Object.assign({ t: 'home', m: 'all', cur: 'idr', dq: 2, dmk: 'all', dsort: 'yield', modal: 10000000, tier: 'p100', q: '', sec: '', minS: 0, setup: '', sort: null, dir: -1, calM: null, calSel: null }, JSON.parse(localStorage.getItem(LS) || '{}'));
+const save = () => localStorage.setItem(LS, JSON.stringify({ t: ST.t, m: ST.m, tier: ST.tier, minS: ST.minS, cur: ST.cur, dq: ST.dq, dmk: ST.dmk, dsort: ST.dsort, modal: ST.modal }));
+// Biaya Ajaib (estimasi; cek aplikasi): saham IDX beli 0,1513% jual 0,2513% (termasuk PPN & pajak jual); kripto ±0,2544% per transaksi
+const FEE = { saham: { buy: .001513, sell: .002513 }, kripto: { buy: .002544, sell: .002544 } };
+const fraksi = p => p < 200 ? 1 : p < 500 ? 2 : p < 2000 ? 5 : p < 5000 ? 10 : 25;
+const araPct = p => p <= 200 ? .35 : p <= 5000 ? .25 : .20;
+const fl = (p, f) => Math.floor(p / f) * f, ce = (p, f) => Math.ceil(p / f) * f;
+const rp = x => 'Rp' + nf(Math.round(x));
 
 const TIERL = { p30: '>30%', p100: '>100%', p300: '>300%', p1000: '>1000%' };
 const TIERH = { p30: '60 bar', p100: '180 bar', p300: '365 bar', p1000: '365 bar' };
@@ -17,18 +23,21 @@ const KIND = { event: 'Event', pre: 'Pasang lebih awal', proj: 'Proyeksi teknika
 
 // ---------- format
 const nf = (x, d = 0) => x == null ? '–' : x.toLocaleString('id-ID', { minimumFractionDigits: d, maximumFractionDigits: d });
+function rpx(x) { const a = Math.abs(x); return 'Rp' + (a >= 1000 ? nf(Math.round(x)) : a >= 1 ? nf(x, 2) : nf(x, Math.min(8, 2 - Math.floor(Math.log10(a || 1)) + 1))); }
 function fpx(x, m) {
   if (x == null) return '–';
   if (m === 'saham') return 'Rp' + nf(Math.round(x));
+  if (m === 'kripto' && ST.cur === 'idr' && D && D.usdidr) return rpx(x * D.usdidr);
+  if (m === 'us') return '$' + nf(x, 2);
   const a = Math.abs(x);
   return '$' + (a >= 1000 ? nf(x, 0) : a >= 100 ? nf(x, 2) : a >= 1 ? nf(x, 3) : a >= .01 ? nf(x, 4) : x.toPrecision(4));
 }
 const pct = (r, d = 1) => r == null ? '–' : (r > 0 ? '+' : '') + nf(r * 100, d) + '%';
 const cpct = (r, d = 1) => `<span class="num ${r > 0 ? 'up' : r < 0 ? 'dn' : 'mut'}">${pct(r, d)}</span>`;
 const fP = p => p == null ? '–' : p < .001 ? '<0,1%' : nf(p * 100, p < .1 ? 1 : 0) + '%';
-const big = (x, m) => x == null ? '–' : (m === 'saham' ? 'Rp' : '$') + (x >= 1e12 ? nf(x / 1e12, 1) + ' T' : x >= 1e9 ? nf(x / 1e9, 1) + (m === 'saham' ? ' M' : ' B') : x >= 1e6 ? nf(x / 1e6, 1) + (m === 'saham' ? ' jt' : ' M') : nf(x / 1e3, 0) + ' rb');
+const big = (x, m) => x == null ? '–' : (m === 'kripto' && ST.cur === 'idr' && D?.usdidr) ? big(x * D.usdidr, 'saham') : (m === 'saham' ? 'Rp' : '$') + (x >= 1e12 ? nf(x / 1e12, 1) + ' T' : x >= 1e9 ? nf(x / 1e9, 1) + (m === 'saham' ? ' M' : ' B') : x >= 1e6 ? nf(x / 1e6, 1) + (m === 'saham' ? ' jt' : ' M') : nf(x / 1e3, 0) + ' rb');
 const ago = iso => { const s = (Date.now() - new Date(iso)) / 1e3; return s < 3600 ? Math.max(1, Math.round(s / 60)) + ' mnt' : s < 86400 ? Math.round(s / 3600) + ' jam' : Math.round(s / 86400) + ' hr'; };
-const mkTag = m => `<span class="mk ${m === 'kripto' ? 'k' : 's'}">${m === 'kripto' ? 'KRIPTO' : 'IDX'}</span>`;
+const mkTag = m => `<span class="mk ${m === 'kripto' ? 'k' : m === 'us' ? 'u' : 's'}">${m === 'kripto' ? 'KRIPTO' : m === 'us' ? 'AS' : 'IDX'}</span>`;
 const inM = a => ST.m === 'all' || a.m === ST.m || a.market === 'semua' || a.market === ST.m;
 const scoreLbl = s => s >= 75 ? ['Strong Buy', 'bull'] : s >= 60 ? ['Buy', 'bull'] : s >= 45 ? ['Netral', ''] : s >= 30 ? ['Sell', 'bear'] : ['Strong Sell', 'bear'];
 const scoreCell = s => `<span class="sc"><span class="bar"><i style="width:${s}%;background:${s >= 60 ? 'var(--up)' : s >= 45 ? 'var(--warn)' : 'var(--dn)'}"></i></span><b>${s}</b></span>`;
@@ -80,12 +89,14 @@ async function live() {
 function render() {
   $$('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === ST.t));
   $$('#mk button').forEach(b => b.classList.toggle('on', b.dataset.m === ST.m));
+  $$('#cur button').forEach(b => b.classList.toggle('on', b.dataset.c === ST.cur));
   if (!D) return;
   const v = $('#view');
-  v.innerHTML = ({ home, rank, perf, avoid, hype, cal })[ST.t]();
+  v.innerHTML = ({ home, rank, perf, avoid, hype, div: divv, cal })[ST.t]();
   requestAnimationFrame(() => drawAll(v));
 }
 $('#tabs').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.t = b.dataset.t; save(); render(); scrollTo(0, 0); };
+$('#cur').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.cur = b.dataset.c; save(); render(); const o = $('#drawer.on'); if (o && OPEN) openAsset(...OPEN); };
 $('#mk').onclick = e => { const b = e.target.closest('button'); if (!b) return; ST.m = b.dataset.m; save(); render(); };
 document.addEventListener('click', e => {
   const r = e.target.closest('[data-a]');
@@ -174,9 +185,10 @@ function home() {
     <div class="card"><h3>Peluang naik &gt;30%<span class="r dim">${TIERD.p30}</span></h3>${topList('p30')}</div>
     <div class="card"><h3>Ranking pasar / sektor<span class="r dim">potensi</span></h3><div class="list">${mkts.map((x, i) => `<div class="it" onclick="ST.t='rank';ST.sec='${esc(x.sector)}';ST.m='${x.m}';save();render()"><span class="dim num" style="width:18px">${i + 1}</span><span class="grow"><b>${esc(x.sector)}</b>${mkTag(x.m)} <span class="dim">${x.top.slice(0, 3).join(' · ')}</span></span><span class="sc"><span class="bar"><i style="width:${x.pot / mx * 100}%;background:var(--gold)"></i></span><b class="num">${nf(x.pot, 0)}</b></span></div>`).join('')}</div></div>
   </div>
-  <div class="grid g3" style="margin-top:14px">
+  <div class="grid g4" style="margin-top:14px">
     <div class="card"><h3>Sinyal strategi aktif<span class="r dim">entry → sekarang</span></h3><div class="list">${sig.map(t => `<div class="it" data-a="${t.sym}|${t.m}"><span class="grow"><b>${esc(t.sym)}</b>${mkTag(t.m)} <span class="dim">${t.in} · ${esc(t.setup)}</span></span>${cpct(t.ret)}</div>`).join('') || '<div class="dim">Belum ada posisi terbuka.</div>'}</div></div>
     <div class="card"><h3>Kalender 14 hari<span class="r"><a href="#" onclick="ST.t='cal';render();return false">semua →</a></span></h3><div>${evs.map(evRow).join('') || '<div class="dim">Kosong.</div>'}</div></div>
+    <div class="card"><h3>Dividen rutin ≥2×/th<span class="r"><a href="#" onclick="ST.t='div';ST.dq=2;save();render();return false">semua →</a></span></h3><div class="list">${(D.dividends || []).filter(x => x.n >= 2 && ST.m !== 'kripto' && x.m === 'saham').sort((a, b) => b.yield - a.yield).slice(0, 7).map(x => `<div class="it" data-dv="${x.sym}|${x.m}"><span class="grow"><b>${esc(x.sym)}</b>${mkTag(x.m)} <span class="dim">${esc(x.freq)} · ex ${x.next[0] || '–'}</span></span><span class="num up">${pct(x.yield, 1).replace('+', '')}</span></div>`).join('') || '<div class="dim">–</div>'}</div></div>
     <div class="card"><h3>Sedang hype<span class="r"><a href="#" onclick="ST.t='hype';render();return false">berita →</a></span></h3><div class="list">${hy.map(h => { const a = BY[h.sym + '|' + h.m]; return a ? `<div class="it" data-a="${a.sym}|${a.m}"><span class="grow"><b>${esc(a.sym)}</b>${mkTag(a.m)} <span class="dim">${a.newsN || 0} berita · vol ${a.volx ?? '–'}×</span></span>${cpct(a.r7, 0)}</div>` : ''; }).join('')}</div></div>
   </div>`;
 }
@@ -299,6 +311,57 @@ function hype() {
   ${N.map(n => `<div class="it"><a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.t)}</a><div class="meta">${mkTag(n.m)} ${esc(n.src)} · ${ago(n.ts)} lalu ${(n.syms || []).map(s => `<span class="pill acc" data-a="${s}|${n.m}" style="cursor:pointer">${esc(s)}</span>`).join(' ')}</div></div>`).join('')}</div>`;
 }
 
+// ---------- dividen
+const fDiv = (x, cur) => cur === 'IDR' ? 'Rp' + nf(x, x < 10 ? 2 : 0) : '$' + nf(x, 3);
+function divv() {
+  const DV = D.dividends || [];
+  const mkOk = x => ST.m === 'kripto' ? false : ST.dmk === 'all' || x.m === ST.dmk;
+  let L = DV.filter(x => mkOk(x) && x.n >= ST.dq && (ST.dq < 10 || x.freq === 'Bulanan'));
+  const sk = { yield: x => -(x.yield || 0), freq: x => -(x.n * 10 + (x.yield || 0)), next: x => x.next[0] || '9999', score: x => -(x.score || 0) }[ST.dsort];
+  L.sort((a, b) => { const A = sk(a), B = sk(b); return A < B ? -1 : A > B ? 1 : 0; });
+  const cnt = q => DV.filter(x => mkOk(x) && x.n >= q && (q < 10 || x.freq === 'Bulanan')).length;
+  if (ST.m === 'kripto') return '<div class="loading">Dividen hanya untuk saham. Pilih <b>Semua</b> atau <b>Saham</b> di atas.</div>';
+  return `<div class="toolbar"><div class="chips">${[[1, 'Semua pembagi'], [2, '≥ 2× setahun'], [4, '≥ 4× setahun'], [10, 'Bulanan']].map(([q, l]) => `<button data-dq="${q}" class="${ST.dq === q ? 'on' : ''}">${l} <span class="dim">${cnt(q)}</span></button>`).join('')}</div>
+    <div class="chips">${[['all', 'IDX + AS'], ['saham', 'Saham IDX'], ['us', 'Saham AS']].map(([k, l]) => `<button data-dmk="${k}" class="${ST.dmk === k ? 'on' : ''}">${l}</button>`).join('')}</div>
+    <select id="dsort">${[['yield', 'Urut: yield tertinggi'], ['freq', 'Urut: paling sering'], ['next', 'Urut: ex-date terdekat'], ['score', 'Urut: skor tren']].map(([k, l]) => `<option value="${k}" ${ST.dsort === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+  <p class="note" style="margin-top:0">Frekuensi = rata-rata jumlah pembagian per tahun (3 tahun penuh terakhir); yield = total dividen 12 bulan terakhir ÷ harga sekarang. Ex-date berikutnya diperkirakan dari pola tahun lalu. Di BEI beli paling lambat <b>cum date</b> (1 hari bursa sebelum ex-date); pajak dividen saham IDX 10% (bisa bebas bila diinvestasikan kembali), saham AS dipotong ±15%. Saham AS: cek ketersediaannya di menu Saham AS Ajaib.</p>
+  <div class="card" style="padding:0;margin-top:10px"><div class="tw"><table><thead><tr><th>Saham</th><th>Frekuensi</th><th class="r">12 bln</th><th class="r hide-m">2023 / 24 / 25</th><th class="r">Yield</th><th class="r hide-m">Dividen 12 bln</th><th class="r">Harga</th><th>Ex-date berikutnya (perkiraan)</th><th class="r hide-m">1 th</th><th>Skor</th></tr></thead><tbody>
+  ${L.map(x => `<tr class="row" data-dv="${x.sym}|${x.m}"><td><div class="sym">${esc(x.sym)}${mkTag(x.m)}<small>${esc(x.name)}${x.sector && x.m === 'saham' ? ' · ' + esc(x.sector) : ''}</small></div></td>
+    <td><span class="pill ${x.n >= 10 ? 'gold' : x.n >= 4 ? 'bull' : x.n >= 2 ? 'acc' : ''}">${esc(x.freq)}</span></td><td class="r num">${x.nTtm}×</td>
+    <td class="r num dim hide-m">${Object.values(x.cnt || {}).join(' / ') || '–'}</td><td class="r num ${x.yield >= .06 ? 'up' : ''}">${pct(x.yield, 1).replace('+', '')}</td>
+    <td class="r num hide-m">${fDiv(x.amtTtm, x.cur)}</td><td class="r num">${x.cur === 'IDR' ? 'Rp' + nf(Math.round(x.px)) : '$' + nf(x.px, 2)}</td>
+    <td class="num">${x.next.slice(0, 2).join(' · ') || '<span class="dim">–</span>'}</td><td class="r hide-m">${cpct(x.r365, 0)}</td><td>${x.score == null ? '–' : scoreCell(x.score)}</td></tr>`).join('')}
+  </tbody></table></div></div>`;
+}
+document.addEventListener('click', e => {
+  const q = e.target.closest('[data-dq]'); if (q) { ST.dq = +q.dataset.dq; save(); render(); return; }
+  const k = e.target.closest('[data-dmk]'); if (k) { ST.dmk = k.dataset.dmk; save(); render(); return; }
+  const r = e.target.closest('[data-dv]');
+  if (r) { const [s, m] = r.dataset.dv.split('|'); if (m === 'saham' && BY[s + '|saham']) openAsset(s, 'saham'); else openDiv(s, m); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'dsort') { ST.dsort = e.target.value; save(); render(); } });
+function divBlock(x) {
+  if (!x) return '';
+  return `<h3 style="font-size:13px;color:var(--mut);margin:18px 0 4px">Dividen · ${esc(x.freq)} · yield ${pct(x.yield, 1).replace('+', '')}</h3>
+  <table class="ptab">${(x.hist || []).slice().reverse().map(([d, a]) => `<tr><td class="num">${d}</td><td class="r num">${fDiv(a, x.cur)}</td><td class="r num dim">${pct(a / x.px, 2).replace('+', '')}</td></tr>`).join('')}</table>
+  <div class="dim" style="font-size:12px;margin-top:4px">Perkiraan ex-date berikutnya: ${x.next.join(' · ') || '–'}</div>`;
+}
+function openDiv(sym, m) {
+  const x = (D.dividends || []).find(v => v.sym === sym && v.m === m); if (!x) return;
+  OPEN = null;
+  const tv = m === 'us' ? sym : 'IDX:' + sym;
+  const lot = m === 'us' ? Math.floor(ST.modal / ((D.usdidr || 16000) * x.px)) : 0;
+  const perYear = x.amtTtm * lot * (D.usdidr || 16000) * .85;
+  $('#dw').innerHTML = `<div class="dw-hd"><div><h2>${esc(sym)} ${mkTag(m)}</h2><div class="mut">${esc(x.name)}</div></div><button class="x" onclick="closeDw()">×</button></div>
+  <div class="dw-px">$${nf(x.px, 2)}</div><div>${cpct(x.r365)} <span class="dim">1 tahun</span> · skor ${x.score ?? '–'}</div>
+  ${divBlock(x)}
+  ${m === 'us' ? `<div class="plan"><h4>Rencana di Ajaib (Saham AS)</h4><div class="row2">Modal <input id="modal" inputmode="numeric" value="${nf(ST.modal)}"> <span class="dim">kurs ${D.usdidr ? 'Rp' + nf(Math.round(D.usdidr)) : '±Rp16.000'}/USD</span></div>
+    <div>±<b class="num">${nf(lot)}</b> lembar · dividen bersih (setelah pajak ±15%) ±<b class="up">${rp(perYear)}</b>/tahun, dibayar ${esc(x.freq.toLowerCase())}.</div>
+    <ol class="steps"><li>Buka Ajaib → <b>Saham AS</b> → cari <b>${esc(sym)}</b> (bila tersedia).</li><li>Beli sebelum ex-date ${x.next[0] || ''} agar berhak atas dividen berikutnya.</li></ol></div>` : ''}
+  <p style="margin-top:18px"><a href="https://www.tradingview.com/chart/?symbol=${encodeURIComponent(tv)}" target="_blank" rel="noopener">Buka chart ${esc(tv)} ↗</a></p>`;
+  $('#drawer').classList.add('on'); $('#scrim').classList.add('on'); $('#drawer').setAttribute('aria-hidden', 'false');
+}
+
 function evRow(e) {
   const tags = (e.assets || []).map(s => { const a = BY[s + '|' + (e.market === 'semua' ? 'kripto' : e.market)] || BY[s + '|kripto'] || BY[s + '|saham']; return a ? `<span class="pill acc" data-a="${a.sym}|${a.m}" style="cursor:pointer">${esc(s)} ${a.score}</span>` : `<span class="pill">${esc(s)}</span>`; }).join('');
   return `<div class="ev"><div class="t"><span class="chip k-${e.kind} b-${e.bias}" style="display:inline-block;margin-right:6px">${KIND[e.kind] || e.kind}</span>${esc(e.title)}${e.cek ? ' <span class="pill warn">cek ulang</span>' : ''}</div>
@@ -345,8 +408,47 @@ document.addEventListener('click', e => {
 
 // ---------- detail drawer
 function ma(v, n) { return v.map((_, i) => i < n - 1 ? null : v.slice(i - n + 1, i + 1).reduce((s, x) => s + x, 0) / n); }
+let OPEN = null;
+function planHtml(a) {
+  const m = a.m, p = px(a), atr = (a.atrp || .03) * p, fee = FEE[m];
+  if (m === 'saham') {
+    const f = fraksi(p), entry = fl(p, f);
+    const lot = Math.floor(ST.modal / (entry * 100 * (1 + fee.buy)));
+    const cost = lot * 100 * entry * (1 + fee.buy);
+    const sl = fl(Math.max(entry - 2 * atr, entry * .85), fraksi(entry * .85)), t1 = ce(entry * 1.3, fraksi(entry * 1.3)), t2 = ce(entry * 2, fraksi(entry * 2));
+    const net = x => lot * 100 * x * (1 - fee.sell) - cost;
+    const dv = (D.dividends || []).find(v => v.sym === a.sym && v.m === 'saham');
+    if (!lot) return `<div class="plan"><h4>Rencana di Ajaib</h4><div class="row2">Modal <input id="modal" inputmode="numeric" value="${nf(ST.modal)}"></div><div class="dn">Modal kurang untuk 1 lot (${rp(entry * 100 * (1 + fee.buy))}).</div></div>`;
+    return `<div class="plan"><h4>Rencana di Ajaib (Saham IDX)</h4><div class="row2">Modal <input id="modal" inputmode="numeric" value="${nf(ST.modal)}"> <span class="dim">fraksi Rp${f} · ARA/ARB ±${nf(araPct(entry) * 100)}%/hari</span></div>
+    <table style="width:100%"><tr><td>Beli (limit)</td><td class="r num">${rp(entry)}</td><td class="r num">${nf(lot)} lot</td><td class="r num">${rp(cost)}</td></tr>
+    <tr><td>Stop loss (2×ATR)</td><td class="r num dn">${rp(sl)}</td><td class="r dim">${pct(sl / entry - 1, 1)}</td><td class="r num dn">${rp(net(sl))}</td></tr>
+    <tr><td>Target 1 (+30%)</td><td class="r num up">${rp(t1)}</td><td class="r dim">${fP(a.P.p30)}</td><td class="r num up">${rp(net(t1))}</td></tr>
+    <tr><td>Target 2 (+100%)</td><td class="r num up">${rp(t2)}</td><td class="r dim">${fP(a.P.p100)}</td><td class="r num up">${rp(net(t2))}</td></tr>
+    ${dv && dv.yield ? `<tr><td>Dividen/tahun (${esc(dv.freq)})</td><td class="r num">${pct(dv.yield, 1).replace('+', '')}</td><td></td><td class="r num up">${rp(lot * 100 * dv.amtTtm * .9)}</td></tr>` : ''}</table>
+    <div class="dim" style="font-size:11.5px;margin-top:4px">Hasil bersih setelah biaya Ajaib beli ${nf(fee.buy * 100, 4)}% / jual ${nf(fee.sell * 100, 4)}%${dv ? ', dividen setelah pajak 10%' : ''}. Kolom tengah = peluang historis.</div>
+    <ol class="steps"><li>Ajaib → <b>Saham</b> → cari <b>${esc(a.sym)}</b> → <b>Beli</b>.</li><li>Tipe order <b>Limit</b>, harga <b>${rp(entry)}</b>, jumlah <b>${nf(lot)} lot</b> (1 lot = 100 lembar). Hindari Market Order (biaya +0,1%).</li><li>Pasang <b>Auto Order</b>/alert: jual bila turun ke ${rp(sl)}, ambil untung bertahap di ${rp(t1)} dan ${rp(t2)}.</li></ol></div>`;
+  }
+  const r = D.usdidr || 16000, pr = p * r;
+  const units = ST.modal * (1 - fee.buy) / pr;
+  const sl = Math.max(pr - 2 * atr * r, pr * .7), t1 = pr * 1.3, t2 = pr * 2;
+  const net = x => units * x * (1 - fee.sell) - ST.modal;
+  return `<div class="plan"><h4>Rencana di Ajaib Kripto</h4><div class="row2">Modal <input id="modal" inputmode="numeric" value="${nf(ST.modal)}"> <span class="dim">kurs USDT ${rp(r)}</span></div>
+  <table style="width:100%"><tr><td>Beli (limit)</td><td class="r num">${rpx(pr)}</td><td class="r num">${units >= 1 ? nf(units, 2) : units.toPrecision(4)} ${esc(a.sym)}</td><td class="r num">${rp(ST.modal)}</td></tr>
+  <tr><td>Stop loss (2×ATR)</td><td class="r num dn">${rpx(sl)}</td><td class="r dim">${pct(sl / pr - 1, 1)}</td><td class="r num dn">${rp(net(sl))}</td></tr>
+  <tr><td>Target 1 (+30%)</td><td class="r num up">${rpx(t1)}</td><td class="r dim">${fP(a.P.p30)}</td><td class="r num up">${rp(net(t1))}</td></tr>
+  <tr><td>Target 2 (+100%)</td><td class="r num up">${rpx(t2)}</td><td class="r dim">${fP(a.P.p100)}</td><td class="r num up">${rp(net(t2))}</td></tr></table>
+  <div class="dim" style="font-size:11.5px;margin-top:4px">Estimasi biaya Ajaib Kripto ±${nf(fee.buy * 100, 4)}% per transaksi (cek di aplikasi). Pastikan ${esc(a.sym)} terdaftar di Ajaib Kripto. Kolom tengah = peluang historis.</div>
+  <ol class="steps"><li>Ajaib → <b>Kripto</b> → cari <b>${esc(a.sym)}</b> → <b>Beli</b>.</li><li>Order <b>Limit</b> di ${rpx(pr)} senilai ${rp(ST.modal)}.</li><li>Pasang order jual/alert di ${rpx(sl)} (batas rugi) dan ${rpx(t1)} / ${rpx(t2)} (ambil untung).</li></ol></div>`;
+}
+document.addEventListener('change', e => {
+  if (e.target.id !== 'modal') return;
+  const v = +String(e.target.value).replace(/[^0-9]/g, '');
+  if (v > 0) { ST.modal = v; save(); }
+  if (OPEN) openAsset(...OPEN); else { const h = $('#dw h2'); if (h) { const s = h.firstChild.textContent.trim(); const tag = $('#dw h2 .mk'); openDiv(s, tag && tag.textContent === 'AS' ? 'us' : 'saham'); } }
+});
 function openAsset(sym, m) {
   const a = BY[sym + '|' + m]; if (!a) return;
+  OPEN = [sym, m];
   const p = px(a), ck = a.ck, [l, cl] = scoreLbl(a.score);
   const yes = b => b == null ? '<span class="na">–</span>' : b ? '<span class="ok">✓</span>' : '<span class="no">✗</span>';
   const maRows = ['ma5', 'ma10', 'ma20', 'ma50', 'ma200'].filter(k => a.ma[k]).map(k => `<div>${k.toUpperCase()}</div><div class="num">${fpx(a.ma[k], m)}</div><div>${yes(a.px > a.ma[k])}</div>`).join('');
@@ -377,6 +479,8 @@ function openAsset(sym, m) {
     <div>Jarak dari puncak 1 th</div><div class="num">${pct(a.dd - 1, 0)}</div><div></div>
     <div>ATR harian</div><div class="num">${pct(a.atrp, 1).replace('+', '')}</div><div></div>
   </div>
+  ${planHtml(a)}
+  ${m === 'saham' ? divBlock((D.dividends || []).find(v => v.sym === sym && v.m === 'saham')) : ''}
   ${av ? `<h3 style="font-size:13px;color:var(--dn);margin:18px 0 4px">Peringatan</h3>${av.why.map(w => `<span class="pill bear" style="margin:2px 3px 2px 0">${esc(w)}</span>`).join('')}` : ''}
   ${ev.length ? `<h3 style="font-size:13px;color:var(--mut);margin:18px 0 0">Kalender</h3>${ev.map(evRow).join('')}` : ''}
   ${nw.length ? `<h3 style="font-size:13px;color:var(--mut);margin:18px 0 0">Berita</h3><div class="news">${nw.map(n => `<div class="it"><a href="${esc(n.u)}" target="_blank" rel="noopener">${esc(n.t)}</a><div class="meta">${esc(n.src)} · ${ago(n.ts)} lalu</div></div>`).join('')}</div>` : ''}
@@ -384,7 +488,7 @@ function openAsset(sym, m) {
   $('#drawer').classList.add('on'); $('#scrim').classList.add('on'); $('#drawer').setAttribute('aria-hidden', 'false');
   requestAnimationFrame(() => { const c = $('#dwc'); c.style.height = '200px'; spark(c, a.spark, [{ v: ma(a.spark, 20), c: '#ffd166', dash: [4, 3] }, { v: ma(a.spark, 50), c: '#8b96a8' }]); });
 }
-function closeDw() { $('#drawer').classList.remove('on'); $('#scrim').classList.remove('on'); $('#drawer').setAttribute('aria-hidden', 'true'); }
+function closeDw() { OPEN = null; $('#drawer').classList.remove('on'); $('#scrim').classList.remove('on'); $('#drawer').setAttribute('aria-hidden', 'true'); }
 $('#scrim').onclick = closeDw;
 addEventListener('keydown', e => { if (e.key === 'Escape') closeDw(); });
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => D && drawAll($('#view')), 150); });

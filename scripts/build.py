@@ -615,6 +615,10 @@ def r4(x, n=4):
     return None if x is None else round(x, n)
 
 
+def sig(x, n=6):
+    return None if x is None else float(f'{x:.{n}g}')
+
+
 def main():
     t0 = time.time()
     print('universe…')
@@ -738,13 +742,13 @@ def main():
             'r90': ret(63 if mk == 'saham' else 90), 'score': s[0], 'prev': prev, 'ck': s[1], 'setup': s[2],
             'rsi': r4(I['rsi'][i], 1), 'volx': r4(I['v'][i] / vma, 2) if vma else None, 'liq': liq,
             'dd': r4(dd_ratio(I, i), 3), 'atrp': r4(vol_pct(I, i), 4),
-            'ma': {k: r4(I[k][i], 8) for k in ('ma5', 'ma10', 'ma20', 'ma50', 'ma200') if I[k][i] is not None},
-            'boll': [r4(I['blo'][i], 8), r4(I['ma20'][i], 8), r4(I['bup'][i], 8)],
-            'macd': [r4(I['macd'][i], 8), r4(I['sig'][i], 8), r4(I['hist'][i], 8)],
-            'kdj': [r4(I['K'][i], 1), r4(I['D'][i], 1), r4(I['J'][i], 1)], 'sar': r4(I['sar'][i], 8),
+            'ma': {k: sig(I[k][i]) for k in ('ma5', 'ma10', 'ma20', 'ma50', 'ma200') if I[k][i] is not None},
+            'boll': [sig(I['blo'][i]), sig(I['ma20'][i]), sig(I['bup'][i])],
+            'macd': [sig(I['macd'][i]), sig(I['sig'][i]), sig(I['hist'][i])],
+            'kdj': [r4(I['K'][i], 1), r4(I['D'][i], 1), r4(I['J'][i], 1)], 'sar': sig(I['sar'][i]),
             'P': {TIERS[t][0]: round(P[t], 4) for t in range(len(TIERS))},
             'nCell': models[mk].ncell(kp)[0],
-            'spark': [r4(x, 8) for x in c[-120:]], 'sparkD': I['d'][-120] if n >= 120 else I['d'][0],
+            'spark': [sig(x) for x in c[-120:]], 'sparkD': I['d'][-120] if n >= 120 else I['d'][0],
             'qv': a.get('qv'), 'mcap': a.get('mcap'), 'rank': a.get('rank'), 'bars': n,
         }
         if a['sym'] in trending:
@@ -824,8 +828,8 @@ def main():
             'mdd': mdd, 'bench': bm_tot, 'benchName': 'Bitcoin' if mk == 'kripto' else 'IHSG', 'curve': cv,
             'all': trade_stats(trades), 'portfolio': trade_stats(taken),
             'setups': {k: trade_stats(v) for k, v in by_setup.items()},
-            'open': [{k: (r4(v) if isinstance(v, float) else v) for k, v in t.items()} for t in openpos[:40]],
-            'recent': [{k: (r4(v) if isinstance(v, float) else v) for k, v in t.items()} for t in recent],
+            'open': [{k: (sig(v) if isinstance(v, float) else v) for k, v in t.items()} for t in openpos[:40]],
+            'recent': [{k: (sig(v) if isinstance(v, float) else v) for k, v in t.items()} for t in recent],
             'fee': fee,
         }
         print(' backtest', mk, len(trades), 'trade', f'{time.time() - t0:.0f}s')
@@ -969,7 +973,7 @@ def main():
 
     def clean(o):
         if isinstance(o, float):
-            return None if (math.isnan(o) or math.isinf(o)) else round(o, 8)
+            return None if (math.isnan(o) or math.isinf(o)) else float(f'{o:.7g}')
         if isinstance(o, dict):
             return {k: clean(v) for k, v in o.items()}
         if isinstance(o, (list, tuple)):

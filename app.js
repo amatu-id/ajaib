@@ -11,7 +11,7 @@ const FEE = { saham: { buy: .001513, sell: .002513 }, kripto: { buy: .002544, se
 const fraksi = p => p < 200 ? 1 : p < 500 ? 2 : p < 2000 ? 5 : p < 5000 ? 10 : 25;
 const araPct = p => p <= 200 ? .35 : p <= 5000 ? .25 : .20;
 const fl = (p, f) => Math.floor(p / f) * f, ce = (p, f) => Math.ceil(p / f) * f;
-const rp = x => 'Rp' + nf(Math.round(x));
+const rp = x => (x < 0 ? '−Rp' : 'Rp') + nf(Math.round(Math.abs(x)));
 
 const TIERL = { p30: '>30%', p100: '>100%', p300: '>300%', p1000: '>1000%' };
 const TIERH = { p30: '60 bar', p100: '180 bar', p300: '365 bar', p1000: '365 bar' };
@@ -105,7 +105,7 @@ document.addEventListener('click', e => {
 
 // ---------- charts
 function drawAll(root) {
-  $$('canvas[data-spark]', root).forEach(c => { const a = BY[c.dataset.spark]; const mm = D.market[c.dataset.mstate]; spark(c, a ? a.spark : mm ? mm.spark : []); });
+  $$('canvas[data-spark],canvas[data-mstate]', root).forEach(c => { const a = BY[c.dataset.spark]; const mm = D.market[c.dataset.mstate]; spark(c, a ? a.spark : mm ? mm.spark : []); });
   $$('canvas[data-eq]', root).forEach(c => equity(c, D.perf[c.dataset.eq]));
 }
 function prep(c) {

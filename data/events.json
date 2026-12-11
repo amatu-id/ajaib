@@ -1,0 +1,23 @@
+{
+  "_info": "Event manual untuk kalender. Edit file ini lalu push; GitHub Action menggabungkannya ke data.json. bias: bull | bear | netral. pre = berapa hari sebelum tanggal disarankan memasang posisi (0 = tidak ada). market: kripto | saham | semua. cek = true bila tanggal belum pasti.",
+  "events": [
+    {"date": "2026-12-15", "market": "kripto", "assets": ["ETH"], "title": "Upgrade Glamsterdam di testnet Hoodi (Ethereum)", "bias": "bull", "pre": 7, "note": "Masih testnet, bukan mainnet. Biasanya memicu narasi upgrade ETH & L2.", "src": "blockchainreporter.net", "cek": true},
+    {"date": "2026-12-16", "market": "kripto", "assets": ["VANA"], "title": "Token unlock VANA", "bias": "bear", "pre": 0, "note": "Tambahan suplai beredar, rawan tekanan jual.", "src": "defillama.com/calendar", "cek": true},
+    {"date": "2026-12-19", "market": "saham", "assets": [], "title": "Awal periode window dressing akhir tahun IHSG", "bias": "bull", "pre": 5, "note": "Manajer investasi cenderung mengerek saham big caps menjelang tutup buku 30 Des.", "src": "pola musiman", "cek": false},
+    {"date": "2026-12-26", "market": "kripto", "assets": ["SAHARA"], "title": "Cliff unlock tim & kontributor SAHARA", "bias": "bear", "pre": 0, "note": "Unlock pertama porsi tim, biasanya berat.", "src": "cryptolaxy.com", "cek": true},
+    {"date": "2026-12-30", "market": "saham", "assets": [], "title": "Hari bursa terakhir 2026 (penutupan tahun)", "bias": "netral", "pre": 0, "note": "Akhir window dressing.", "src": "kalender BEI", "cek": true},
+    {"date": "2027-01-04", "market": "saham", "assets": [], "title": "January effect, perdagangan perdana 2027", "bias": "bull", "pre": 3, "note": "Secara historis saham lapis 2–3 sering menguat di awal Januari.", "src": "pola musiman", "cek": false},
+    {"date": "2027-01-18", "market": "kripto", "assets": ["USDC"], "title": "Aturan stablecoin OCC (GENIUS Act) mulai berlaku", "bias": "bull", "pre": 5, "note": "Kepastian regulasi stablecoin AS, positif untuk ekosistem kripto.", "src": "cryptouniversity.network", "cek": true},
+    {"date": "2027-01-27", "market": "semua", "assets": ["BTC"], "title": "Keputusan suku bunga FOMC (The Fed)", "bias": "netral", "pre": 0, "note": "Volatilitas tinggi di sekitar pengumuman (02:00 WIB tgl 28).", "src": "federalreserve.gov", "cek": false},
+    {"date": "2027-01-28", "market": "kripto", "assets": ["LIT"], "title": "Token unlock Lighter (LIT) ±1,4% suplai", "bias": "bear", "pre": 0, "note": "Sumber lain menyebut 1 Jan; cek pelacak unlock.", "src": "tokenomics.com", "cek": true},
+    {"date": "2027-01-31", "market": "kripto", "assets": ["JUP"], "title": "Cliff unlock Jupiter (JUP)", "bias": "bear", "pre": 0, "note": "Jadwal dari artikel 2026, perlu konfirmasi.", "src": "kucoin.com", "cek": true},
+    {"date": "2027-02-06", "market": "saham", "assets": [], "title": "Imlek 2578", "bias": "netral", "pre": 0, "note": "Bursa libur; likuiditas tipis menjelang libur.", "src": "kalender", "cek": true},
+    {"date": "2027-02-28", "market": "kripto", "assets": ["LIT"], "title": "Unlock besar Lighter (LIT) ±10% market cap", "bias": "bear", "pre": 0, "note": "Hindari posisi baru menjelang tanggal ini.", "src": "tokenomics.com", "cek": true},
+    {"date": "2027-03-17", "market": "semua", "assets": ["BTC"], "title": "Keputusan suku bunga FOMC (The Fed)", "bias": "netral", "pre": 0, "note": "Disertai proyeksi ekonomi (dot plot).", "src": "federalreserve.gov", "cek": false},
+    {"date": "2027-04-28", "market": "semua", "assets": ["BTC"], "title": "Keputusan suku bunga FOMC (The Fed)", "bias": "netral", "pre": 0, "note": "", "src": "federalreserve.gov", "cek": false},
+    {"date": "2027-06-09", "market": "semua", "assets": ["BTC"], "title": "Keputusan suku bunga FOMC (The Fed)", "bias": "netral", "pre": 0, "note": "", "src": "federalreserve.gov", "cek": false},
+    {"date": "2027-07-28", "market": "semua", "assets": ["BTC"], "title": "Keputusan suku bunga FOMC (The Fed)", "bias": "netral", "pre": 0, "note": "", "src": "federalreserve.gov", "cek": false},
+    {"date": "2027-09-15", "market": "semua", "assets": ["BTC"], "title": "Keputusan suku bunga FOMC (The Fed)", "bias": "netral", "pre": 0, "note": "", "src": "federalreserve.gov", "cek": false},
+    {"date": "2027-11-17", "market": "semua", "assets": ["BTC"], "title": "Keputusan suku bunga FOMC (The Fed)", "bias": "netral", "pre": 0, "note": "", "src": "federalreserve.gov", "cek": false}
+  ]
+}

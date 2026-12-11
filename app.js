@@ -32,6 +32,7 @@ const mkTag = m => `<span class="mk ${m === 'kripto' ? 'k' : 's'}">${m === 'krip
 const inM = a => ST.m === 'all' || a.m === ST.m || a.market === 'semua' || a.market === ST.m;
 const scoreLbl = s => s >= 75 ? ['Strong Buy', 'bull'] : s >= 60 ? ['Buy', 'bull'] : s >= 45 ? ['Netral', ''] : s >= 30 ? ['Sell', 'bear'] : ['Strong Sell', 'bear'];
 const scoreCell = s => `<span class="sc"><span class="bar"><i style="width:${s}%;background:${s >= 60 ? 'var(--up)' : s >= 45 ? 'var(--warn)' : 'var(--dn)'}"></i></span><b>${s}</b></span>`;
+const rBar = p => p == null ? '<span class="dim">–</span>' : `<span class="sc"><span class="bar" style="width:46px"><i style="width:${Math.min(100, p * 100 / .6)}%;background:var(--dn)"></i></span><b class="num" style="width:auto">${fP(p)}</b></span>`;
 const pBar = (p, max = 1) => `<span class="sc"><span class="bar" style="width:54px"><i style="width:${Math.min(100, p / max * 100)}%;background:var(--acc)"></i></span><b class="num" style="width:auto">${fP(p)}</b></span>`;
 const px = a => LIVE[a.sym + a.m] ?? a.px;
 const symCell = a => `<div class="sym">${esc(a.sym)}${mkTag(a.m)}${a.trending ? ' <span class="pill gold">trending</span>' : ''}<small>${esc(a.name)} · ${esc(a.sector)}</small></div>`;
@@ -187,7 +188,7 @@ function rank() {
   const q = ST.q.trim().toUpperCase();
   L = L.filter(a => (!ST.sec || a.sector === ST.sec) && a.score >= ST.minS && (!ST.setup || a.setup === ST.setup) && (!q || a.sym.includes(q) || a.name.toUpperCase().includes(q)));
   const key = ST.sort || ST.tier;
-  const val = a => key.startsWith('p') && a.P[key] != null ? a.P[key] : a[key] ?? -1e9;
+  const val = a => /^(p\d|r25)/.test(key) && a.P[key] != null ? a.P[key] : a[key] ?? -1e9;
   const dir = ST.sort ? ST.dir : -1;
   L.sort((a, b) => (val(a) - val(b)) * dir || ((a.Praw?.[ST.tier] ?? 0) - (b.Praw?.[ST.tier] ?? 0)) * dir || (a.score - b.score) * dir);
   const mx = {}; ['p30', 'p100', 'p300', 'p1000'].forEach(k => mx[k] = Math.max(...L.map(a => a.P[k]), 1e-6));
@@ -197,8 +198,9 @@ function rank() {
     <td class="r num" data-px="${a.sym}|${a.m}">${fpx(px(a), a.m)}</td><td class="r">${cpct(a.r7)}</td><td class="r">${cpct(a.r30)}</td>
     <td>${scoreCell(a.score)}</td><td>${a.setup ? `<span class="pill acc">${esc(a.setup)}</span>` : '<span class="dim">–</span>'}</td>
     ${['p30', 'p100', 'p300', 'p1000'].map(k => `<td class="${k === ST.tier ? '' : 'hide-m'}" style="${k === ST.tier ? '' : 'opacity:.75'}">${pBar(a.P[k], mx[k])}</td>`).join('')}
-    <td class="r num hide-m">${big(a.m === 'kripto' ? a.qv : a.liq, a.m)}</td></tr>`).join('');
+    <td class="hide-m">${rBar(a.P.r25)}</td><td class="r num hide-m">${big(a.m === 'kripto' ? a.qv : a.liq, a.m)}</td></tr>`).join('');
   return `<div class="tiers">${Object.keys(TIERL).map(k => `<button class="tier ${ST.tier === k ? 'on' : ''}" data-tier="${k}"><b>Naik ${TIERL[k]}</b><span>${TIERD[k]}</span></button>`).join('')}</div>
+  <p class="note">Risiko ↓25% = seberapa sering harga sempat turun ≥25% dalam 60 bar pada kondisi serupa. Pilih yang peluang naiknya tinggi dan risikonya rendah.</p>
   <p class="note">Peluang = seberapa sering aset dengan kondisi indikator serupa (skor, volatilitas, jarak dari puncak 1 tahun, tren pasar) mencapai kenaikan tersebut dalam ${TIERH[ST.tier]} ke depan, dari ${D.universe.kripto} koin (Binance, ±2,7 th) dan ${D.universe.saham} saham IDX (5 th). Sudah dikalibrasi dengan uji out-of-sample. Hanya aset yang masih terdaftar, jadi angka cenderung optimistis.</p>
   <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${(ST.m === 'all' ? ['kripto', 'saham'] : [ST.m]).map(m => relPill(m, ST.tier)).join('')}</div>
   <div class="toolbar" style="margin-top:12px"><input id="q" placeholder="Cari kode / nama…" value="${esc(ST.q)}">
@@ -207,7 +209,7 @@ function rank() {
     <select id="setup"><option value="">Semua setup</option>${setups.map(s => `<option ${s === ST.setup ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
     <span class="dim">${L.length} aset</span></div>
   <div class="card" style="padding:0"><div class="tw"><table><thead><tr><th>#</th><th>Aset</th>${th('px', 'Harga', 'r')}${th('r7', '7h', 'r')}${th('r30', '30h', 'r')}${th('score', 'Skor')}<th>Setup</th>
-  ${['p30', 'p100', 'p300', 'p1000'].map(k => th(k, 'P ' + TIERL[k], k === ST.tier ? '' : 'hide-m')).join('')}${th(ST.m === 'saham' ? 'liq' : 'qv', 'Likuiditas', 'r hide-m')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
+  ${['p30', 'p100', 'p300', 'p1000'].map(k => th(k, 'P ' + TIERL[k], k === ST.tier ? '' : 'hide-m')).join('')}${th('r25', 'Risiko ↓25%', 'hide-m')}${th(ST.m === 'saham' ? 'liq' : 'qv', 'Likuiditas', 'r hide-m')}</tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 document.addEventListener('click', e => {
   const t = e.target.closest('[data-tier]'); if (t) { ST.tier = t.dataset.tier; ST.sort = null; save(); render(); return; }
@@ -362,6 +364,7 @@ function openAsset(sym, m) {
   <div style="margin:14px 0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill ${cl}" style="font-size:13px;padding:3px 10px">${l} · skor ${a.score}${a.prev != null ? ` (kemarin ${a.prev})` : ''}</span>${a.setup ? `<span class="pill acc">${esc(a.setup)}</span>` : ''}${op ? `<span class="pill bull">Posisi strategi sejak ${op.in} ${pct(op.ret)}</span>` : ''}</div>
   <h3 style="font-size:13px;color:var(--mut);margin:16px 0 4px">Peluang historis kenaikan</h3>
   <table class="ptab">${['p30', 'p100', 'p300', 'p1000'].map(k => `<tr><td>Naik ${TIERL[k]}</td><td class="dim">${TIERD[k]}</td><td class="r">${pBar(a.P[k], Math.max(a.P.p30, .01))}</td><td class="r num dim">${fpx(p * (1 + D.tiers.find(t => t.key === k).thr), m)}</td></tr>`).join('')}</table>
+  <table class="ptab"><tr><td>Risiko turun &gt;25%</td><td class="dim">dalam 60 bar</td><td class="r">${rBar(a.P.r25)}</td><td class="r num dim">${fpx(p * .75, m)}</td></tr></table>
   <div class="dim" style="font-size:11.5px">Dari ${nf(a.nCell)} kejadian historis dengan kondisi serupa (sel paling spesifik; dihaluskan ke kelompok lebih luas).</div>
   <h3 style="font-size:13px;color:var(--mut);margin:18px 0 4px">Indikator (seperti chart Ajaib)</h3>
   <div class="ckl">${maRows}

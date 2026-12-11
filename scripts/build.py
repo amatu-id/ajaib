@@ -22,7 +22,8 @@ WIB = dt.timezone(dt.timedelta(hours=7))
 TODAY = NOW.astimezone(WIB).date()
 
 TIERS = [  # key, threshold, horizon (hari bursa/bar harian)
-    ('p30', 0.30, 60), ('p100', 1.0, 180), ('p300', 3.0, 365), ('p1000', 10.0, 365)]
+    ('p30', 0.30, 60), ('p100', 1.0, 180), ('p300', 3.0, 365), ('p1000', 10.0, 365),
+    ('r25', -0.25, 60)]  # risiko: low turun >= 25% dalam 60 bar
 
 STABLE = {'USDT', 'USDC', 'TUSD', 'FDUSD', 'DAI', 'USDP', 'BUSD', 'AUSD', 'USDX', 'OKUSD', 'USAT', 'EUR', 'IDR',
           'PAXG', 'XAUT', 'WBTC', 'BFUSD', 'USD1', 'USDE', 'RLUSD', 'XUSD'}
@@ -375,6 +376,15 @@ def sbin(s): return 0 if s < 30 else 1 if s < 45 else 2 if s < 60 else 3 if s < 
 def dbin(r): return 0 if r < 0.35 else 1 if r < 0.7 else 2
 
 
+def fwd_min(l, H):
+    n = len(l)
+    out = [None] * n
+    rm = rmin(l, H)
+    for i in range(n - H):
+        out[i] = rm[i + H]
+    return out
+
+
 def fwd_max(h, H):
     """fm[i] = max(h[i+1..i+H]) bila jendela penuh, else None."""
     n = len(h)
@@ -628,6 +638,27 @@ NAMEHINT = {'BUKA': 'Bukalapak', 'BELI': 'Blibli', 'COIN': 'Indokripto', 'CUAN':
             'HYPE': 'Hyperliquid', 'MOVE': 'Movement', 'PRIME': 'Echelon Prime'}
 
 
+IDX_NAMES = {
+    'BBCA': 'BCA|Bank Central Asia', 'BBRI': 'BRI|Bank Rakyat', 'BMRI': 'Bank Mandiri', 'BBNI': 'BNI', 'BRIS': 'BSI|Bank Syariah Indonesia',
+    'BBTN': 'BTN', 'ARTO': 'Bank Jago', 'TLKM': 'Telkom', 'ASII': 'Astra International', 'GOTO': 'GoTo', 'ANTM': 'Antam',
+    'UNVR': 'Unilever', 'ADRO': 'Adaro|AlamTri', 'AADI': 'Adaro Andalan', 'PTBA': 'Bukit Asam', 'MEDC': 'Medco', 'AMMN': 'Amman',
+    'BREN': 'Barito Renewables', 'BRPT': 'Barito Pacific', 'TPIA': 'Chandra Asri', 'INCO': 'Vale Indonesia', 'MDKA': 'Merdeka Copper',
+    'PGAS': 'PGN', 'ICBP': 'Indofood CBP', 'INDF': 'Indofood Sukses', 'KLBF': 'Kalbe', 'SIDO': 'Sido Muncul', 'ISAT': 'Indosat',
+    'EXCL': 'XL Axiata|XLSmart', 'PANI': 'Pantai Indah Kapuk', 'DSSA': 'Dian Swastatama', 'MBMA': 'Merdeka Battery', 'NCKL': 'Harita Nickel',
+    'AMRT': 'Alfamart', 'MIDI': 'Alfamidi', 'JSMR': 'Jasa Marga', 'SMGR': 'Semen Indonesia', 'INTP': 'Indocement', 'UNTR': 'United Tractors',
+    'HRUM': 'Harum Energy', 'ITMG': 'Indo Tambangraya', 'TINS': 'Timah', 'GIAA': 'Garuda Indonesia', 'BUMI': 'Bumi Resources',
+    'EMTK': 'Emtek', 'MAPI': 'Mitra Adiperkasa', 'CPIN': 'Charoen', 'JPFA': 'Japfa', 'GGRM': 'Gudang Garam', 'HMSP': 'Sampoerna',
+    'PGEO': 'Pertamina Geothermal', 'CDIA': 'Chandra Daya', 'TOWR': 'Sarana Menara', 'MTEL': 'Mitratel', 'AKRA': 'AKR Corporindo',
+    'INKP': 'Indah Kiat', 'TKIM': 'Tjiwi Kimia', 'CTRA': 'Ciputra', 'BSDE': 'Bumi Serpong', 'PWON': 'Pakuwon', 'SMRA': 'Summarecon',
+    'MIKA': 'Mitra Keluarga', 'SILO': 'Siloam', 'AALI': 'Astra Agro', 'MYOR': 'Mayora', 'ERAA': 'Erajaya', 'SCMA': 'Surya Citra',
+    'MNCN': 'MNC', 'INDY': 'Indika', 'ESSA': 'ESSA Industries', 'BBYB': 'Bank Neo', 'BNGA': 'CIMB Niaga', 'PNBN': 'Panin',
+    'BTPS': 'BTPN Syariah', 'BJBR': 'Bank BJB', 'BJTM': 'Bank Jatim', 'ELSA': 'Elnusa', 'ENRG': 'Energi Mega', 'PTRO': 'Petrosea',
+    'RATU': 'Raharja Energi', 'TOBA': 'TBS Energi', 'ADMR': 'Adaro Minerals|AlamTri Minerals', 'PSAB': 'J Resources', 'BRMS': 'Bumi Resources Minerals',
+    'DOID': 'Delta Dunia', 'SMDR': 'Samudera', 'TMAS': 'Temas', 'ASSA': 'Adi Sarana', 'AUTO': 'Astra Otoparts', 'HEAL': 'Hermina',
+    'DCII': 'DCI Indonesia', 'MLPT': 'Multipolar Tech', 'SRTG': 'Saratoga', 'ULTJ': 'Ultrajaya', 'CMRY': 'Cisarua|Cimory',
+}
+
+
 def match_news(news, assets, cg_names):
     hits = defaultdict(list)
     for nw in news:
@@ -644,6 +675,12 @@ def match_news(news, assets, cg_names):
                 ok = True
             if not ok and a['m'] == 'saham' and s in COMMON and re.search(r'\(' + s + r'\)|saham ' + s + r'\b', T):
                 ok = True
+            if not ok and a['m'] == 'saham' and s in IDX_NAMES:
+                for alt in IDX_NAMES[s].split('|'):
+                    flags = 0 if alt.isupper() else re.I
+                    if re.search(r'(?<![A-Za-z])' + re.escape(alt) + r'(?![A-Za-z])', T, flags):
+                        ok = True
+                        break
             if ok:
                 hits[s].append(nw)
     return hits
@@ -744,6 +781,7 @@ def main():
         for a in A:
             I = a['I']
             fms = {H: fwd_max(I['h'], H) for H in {t[2] for t in TIERS}}
+            fmn = fwd_min(I['l'], 60)
             for i in range(200, I['n']):
                 s = a['S'][i]
                 if s is None:
@@ -751,9 +789,10 @@ def main():
                 kp = (sbin(s[0]), vbin(vol_pct(I, i), edges[mk]), dbin(dd_ratio(I, i)), int(regime[mk].get(I['d'][i], False)))
                 res, hits = [], []
                 for (_, thr, H) in TIERS:
-                    fm = fms[H][i]
+                    fm = fmn[i] if thr < 0 else fms[H][i]
                     res.append(fm is not None)
-                    hits.append(1 if fm is not None and fm / I['c'][i] - 1 >= thr else 0)
+                    ch = fm / I['c'][i] - 1 if fm is not None else 0
+                    hits.append(1 if fm is not None and (ch <= thr if thr < 0 else ch >= thr) else 0)
                 if any(res):
                     samples.append((kp, hits, res))
                     dates.append(I['d'][i])

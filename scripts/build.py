@@ -414,6 +414,37 @@ class Model:
         return self.n[self.keys(*kp)[0]]
 
 
+def calib_map(rows, bins=10):
+    """Peta kalibrasi (isotonik) dari prediksi model-latih → frekuensi nyata di periode uji."""
+    rows = sorted(rows)
+    q = max(1, len(rows) // bins)
+    pts = []
+    for k in range(0, len(rows), q):
+        ch = rows[k:k + q]
+        if len(ch) < q // 2 and pts:
+            break
+        pts.append([sum(p for p, _ in ch) / len(ch), sum(h for _, h in ch) / len(ch), len(ch)])
+    # pool-adjacent-violators: y tidak boleh turun saat x naik
+    out = []
+    for x, y, w in pts:
+        out.append([x, y, w])
+        while len(out) > 1 and out[-2][1] > out[-1][1]:
+            x2, y2, w2 = out.pop(); x1, y1, w1 = out.pop()
+            out.append([(x1 * w1 + x2 * w2) / (w1 + w2), (y1 * w1 + y2 * w2) / (w1 + w2), w1 + w2])
+    return [(x, y) for x, y, _ in out]
+
+
+def apply_map(m, p):
+    if not m:
+        return p
+    if p <= m[0][0]:
+        return m[0][1]
+    for (x0, y0), (x1, y1) in zip(m, m[1:]):
+        if p <= x1:
+            return y0 + (y1 - y0) * (p - x0) / (x1 - x0) if x1 > x0 else y1
+    return m[-1][1]
+
+
 def vbin_edges(vals):
     v = sorted(x for x in vals if x)
     if not v:
@@ -425,9 +456,29 @@ def vbin(x, e): return 1 if x is None else 0 if x < e[0] else 1 if x < e[1] else
 
 
 # ---------------------------------------------------------------- backtest
-def backtest(assets, regime, fee, start_date, slots=10):
-    """Strategi Radar: beli saat skor naik ke >= 70 dan harga > MA200 (atau rezim pasar bullish);
-    keluar saat close < trailing stop (puncak close - 3 ATR) atau skor < 35. Alokasi 10% per posisi."""
+def _trend(I, i, d, reg):
+    m = I['ma200'][i]
+    return (I['c'][i] > m) if m else reg.get(d, False)
+
+
+VARIANTS = [  # nama, aturan masuk (keluar sama: close < puncak - 3 ATR atau skor < 35)
+    ('Skor 70 + MA200', 'Skor naik menembus 70 dan harga di atas MA200.',
+     lambda I, S, i, d, reg: S[i][0] >= 70 and S[i - 1][0] < 70 and _trend(I, i, d, reg)),
+    ('Skor 70 + MA200 + pasar bullish', 'Seperti di atas, hanya saat BTC/IHSG di atas MA200.',
+     lambda I, S, i, d, reg: S[i][0] >= 70 and S[i - 1][0] < 70 and _trend(I, i, d, reg) and reg.get(d, False)),
+    ('Breakout Squeeze', 'BOLL menyempit lalu close tembus band atas dengan volume >1,5× (pasar bullish).',
+     lambda I, S, i, d, reg: S[i][2] == 'Breakout Squeeze' and reg.get(d, False)),
+    ('Pullback Uptrend', 'Tren naik (MA50 > MA200), RSI turun ke 40–55 dekat MA50 (pasar bullish).',
+     lambda I, S, i, d, reg: S[i][2] == 'Pullback Uptrend' and reg.get(d, False)),
+    ('Golden Cross', 'MA20 memotong MA50 ke atas atau MA50 memotong MA200 (pasar bullish).',
+     lambda I, S, i, d, reg: (S[i][2] or '').startswith('Golden Cross') and reg.get(d, False)),
+    ('Oversold Reversal', 'RSI < 38 berbalik naik, J KDJ keluar dari < 10, close di atas high kemarin.',
+     lambda I, S, i, d, reg: S[i][2] == 'Oversold Reversal'),
+]
+
+
+def backtest(assets, regime, fee, start_date, entry, slots=10):
+    """Keluar saat close < trailing stop (puncak close - 3 ATR) atau skor < 35. Alokasi 10% per posisi."""
     trades = []
     for a in assets:
         I, S = a['I'], a['S']
@@ -452,9 +503,7 @@ def backtest(assets, regime, fee, start_date, slots=10):
                 continue
             if sp is None:
                 continue
-            ma200 = I['ma200'][i]
-            trend_ok = (I['c'][i] > ma200) if ma200 else regime.get(d, False)
-            if s[0] >= 70 and sp[0] < 70 and trend_ok:
+            if entry(I, S, i, d, regime):
                 pos = {'i': i, 'd': d, 'px': I['c'][i], 'peak': I['c'][i], 'setup': s[2] or 'Momentum'}
     # portfolio sim (alokasi tetap 10% ekuitas per posisi, maks `slots`)
     by_sym = {a['sym']: a for a in assets}
@@ -540,9 +589,18 @@ FEEDS = [
 def fetch_feed(f):
     mk, src, url = f
     b = get(url, tries=2, raw=True)
-    root = ET.fromstring(b)
+    try:
+        root = ET.fromstring(b)
+        its = list(root.iter('item'))
+    except ET.ParseError:  # RSS rusak (mis. Kontan): ambil per <item> yang masih valid
+        its = []
+        for m in re.finditer(rb'<item>.*?</item>', b, re.S):
+            try:
+                its.append(ET.fromstring(re.sub(rb'&(?!amp;|lt;|gt;|quot;|apos;|#)', b'&amp;', m.group(0))))
+            except ET.ParseError:
+                pass
     items = []
-    for it in root.iter('item'):
+    for it in its:
         t = (it.findtext('title') or '').strip()
         link = (it.findtext('link') or '').strip()
         pd = it.findtext('pubDate') or ''
@@ -678,7 +736,7 @@ def main():
             regime['saham'][d] = bool(m and J['c'][i] > m)
 
     # ------------- model peluang per kelas
-    models, edges, calib = {}, {}, {}
+    models, edges, calib, cmaps = {}, {}, {}, {}
     for mk in ('kripto', 'saham'):
         A = [a for a in assets if a['m'] == mk]
         edges[mk] = vbin_edges([vol_pct(a['I'], i) for a in A for i in range(200, a['I']['n'], 5)])
@@ -705,17 +763,20 @@ def main():
         tr = [x for x, d in zip(samples, dates) if d < cut]; te = [x for x, d in zip(samples, dates) if d >= cut]
         Mt = Model(); Mt.build(tr)
         cal = {}
-        for t, (key, thr, H) in enumerate(TIERS[:2]):
+        cmaps[mk] = {}
+        for t, (key, thr, H) in enumerate(TIERS):
             rows = [(Mt.prob(kp)[t], h[t]) for kp, h, r in te if r[t]]
             if len(rows) < 200:
                 continue
+            cmaps[mk][t] = calib_map(rows)
             rows.sort(key=lambda x: -x[0])
             q = len(rows) // 10
             base = sum(h for _, h in rows) / len(rows)
             top = sum(h for _, h in rows[:q]) / q
             bot = sum(h for _, h in rows[-q:]) / q
             pred = sum(p for p, _ in rows[:q]) / q
-            cal[key] = {'base': base, 'top10': top, 'bot10': bot, 'predTop10': pred, 'n': len(rows), 'from': cut}
+            cal[key] = {'base': base, 'top10': top, 'bot10': bot, 'predTop10': pred, 'n': len(rows), 'from': cut,
+                        'lift': top / base if base else None}
         calib[mk] = cal
         print(' model', mk, len(samples), 'sampel', f'{time.time() - t0:.0f}s')
 
@@ -730,7 +791,8 @@ def main():
         mk = a['m']
         reg = regime[mk].get(I['d'][i], regime[mk].get(max(regime[mk]) if regime[mk] else '', False))
         kp = (sbin(s[0]), vbin(vol_pct(I, i), edges[mk]), dbin(dd_ratio(I, i)), int(reg))
-        P = models[mk].prob(kp)
+        Praw = models[mk].prob(kp)
+        P = [apply_map(cmaps[mk].get(t), Praw[t]) for t in range(len(TIERS))]
         c = I['c']
         ret = lambda k: (c[i] / c[i - k] - 1) if i >= k else None
         vma = I['vma'][i] or 0
@@ -747,6 +809,7 @@ def main():
             'macd': [sig(I['macd'][i]), sig(I['sig'][i]), sig(I['hist'][i])],
             'kdj': [r4(I['K'][i], 1), r4(I['D'][i], 1), r4(I['J'][i], 1)], 'sar': sig(I['sar'][i]),
             'P': {TIERS[t][0]: round(P[t], 4) for t in range(len(TIERS))},
+            'Praw': {TIERS[t][0]: round(Praw[t], 4) for t in range(len(TIERS))},
             'nCell': models[mk].ncell(kp)[0],
             'spark': [sig(x) for x in c[-120:]], 'sparkD': I['d'][-120] if n >= 120 else I['d'][0],
             'qv': a.get('qv'), 'mcap': a.get('mcap'), 'rank': a.get('rank'), 'bars': n,
@@ -803,7 +866,21 @@ def main():
             continue
         last = max(a['I']['d'][-1] for a in A)
         start = add_days(last, -730)
-        trades, taken, curve, mdd = backtest(A, regime[mk], fee, start)
+        mid = add_days(start, 365)
+        runs = []
+        for vn, vdesc, fn in VARIANTS:
+            trades, taken, curve, mdd = backtest(A, regime[mk], fee, start, fn)
+            pre = [e for d, e in curve if d <= mid]
+            e_mid = pre[-1] if pre else 1.0
+            e_end = curve[-1][1] if curve else 1.0
+            tr_a = [t for t in taken if t['in'] < mid]; tr_b = [t for t in taken if t['in'] >= mid]
+            runs.append({'name': vn, 'desc': vdesc, 'trades': trades, 'taken': taken, 'curve': curve, 'mdd': mdd,
+                         'train': e_mid - 1, 'test': e_end / e_mid - 1, 'nA': len(tr_a), 'nB': len(tr_b),
+                         'pfA': trade_stats(tr_a).get('pf'), 'pfB': trade_stats(tr_b).get('pf'), 'total': e_end - 1})
+        ok = [r for r in runs if r['nA'] >= 8] or runs
+        best = max(ok, key=lambda r: r['train'])
+        trades, taken, curve, mdd = best['trades'], best['taken'], best['curve'], best['mdd']
+        variants = [{k: r[k] for k in ('name', 'desc', 'train', 'test', 'total', 'mdd', 'nA', 'nB', 'pfA', 'pfB')} for r in runs]
         bench = btc if mk == 'kripto' else None
         bI = bench['I'] if bench else (indicators(jkse['rows']) if jkse else None)
         bc = {}
@@ -830,7 +907,8 @@ def main():
             'setups': {k: trade_stats(v) for k, v in by_setup.items()},
             'open': [{k: (sig(v) if isinstance(v, float) else v) for k, v in t.items()} for t in openpos[:40]],
             'recent': [{k: (sig(v) if isinstance(v, float) else v) for k, v in t.items()} for t in recent],
-            'fee': fee,
+            'fee': fee, 'chosen': best['name'], 'chosenDesc': best['desc'], 'mid': mid, 'variants': variants,
+            'regimeNow': bool(regime[mk].get(last, False)),
         }
         print(' backtest', mk, len(trades), 'trade', f'{time.time() - t0:.0f}s')
 
@@ -851,8 +929,8 @@ def main():
     hype = []
     for x in out_assets:
         L = nh.get(x['sym'], [])
-        h = 3 * len(L) + (12 if x.get('trending') else 0) + max(0, (x['r7'] or 0) * 100) / 2 + \
-            max(0, ((x['volx'] or 1) - 1) * 5)
+        h = 2.5 * min(len(L), 12) + (12 if x.get('trending') else 0) + 60 * max(0, x['r7'] or 0) + \
+            6 * max(0, min((x['volx'] or 1) - 1, 5)) + (8 if x['score'] >= 60 else 0) - (10 if (x['r7'] or 0) < -0.1 else 0)
         if L or x.get('trending') or (x['r7'] or 0) > .25:
             x['hype'] = round(h, 1)
             x['newsN'] = len(L)
@@ -895,7 +973,8 @@ def main():
             why.append('Pola pump & dump (ekor atas panjang >40%)'); w += 2
         for e in unlock.get(x['sym'], []):
             why.append(f"{e['title']} ({e['date']})"); w += 3
-        if w >= 3:
+        special = any(k in ' '.join(why) for k in ('FOMO', 'Likuiditas', 'Anjlok', 'pump', 'unlock', 'Token', 'Cliff'))
+        if w >= 5 or (special and w >= 3):
             avoid.append({'sym': x['sym'], 'm': x['m'], 'w': w, 'why': why})
     avoid.sort(key=lambda x: (-x['w'], x['sym']))
 
@@ -927,7 +1006,7 @@ def main():
         if a['m'] == 'saham' and a.get('divs'):
             ld, amt = a['divs'][-1]
             nxt = add_days(ld, 365)
-            if td <= nxt <= add_days(td, 120):
+            if td <= nxt <= add_days(td, 200):
                 yld = amt / x['px']
                 cal.append({'date': nxt, 'market': 'saham', 'assets': [a['sym']], 'kind': 'div', 'bias': 'bull',
                             'title': f"Perkiraan ex-dividen {a['sym']} (±{yld * 100:.1f}%)",

@@ -36,6 +36,14 @@ const pBar = (p, max = 1) => `<span class="sc"><span class="bar" style="width:54
 const px = a => LIVE[a.sym + a.m] ?? a.px;
 const symCell = a => `<div class="sym">${esc(a.sym)}${mkTag(a.m)}${a.trending ? ' <span class="pill gold">trending</span>' : ''}<small>${esc(a.name)} · ${esc(a.sector)}</small></div>`;
 
+const REG_FILTER = n => !/^(Skor 70 \+ MA200|Oversold Reversal)$/.test(n || '');
+function rel(mk, k) {
+  const c = D.calib?.[mk]?.[k]; if (!c || !c.lift) return null;
+  const l = c.lift;
+  return { c, l, lbl: l >= 1.5 ? 'kuat' : l >= 1.15 ? 'sedang' : 'lemah', cls: l >= 1.5 ? 'bull' : l >= 1.15 ? 'warn' : 'bear' };
+}
+const relPill = (mk, k) => { const r = rel(mk, k); return r ? `<span class="pill ${r.cls}" title="Uji out-of-sample sejak ${r.c.from}: 10% teratas kena ${nf(r.c.top10 * 100, 0)}% vs rata-rata ${nf(r.c.base * 100, 0)}%">${mk === 'kripto' ? 'Kripto' : 'Saham'}: daya pembeda ${r.lbl} (${nf(r.l, 2)}×)</span>` : ''; };
+
 // ---------- load
 async function load() {
   try {
@@ -139,7 +147,7 @@ function marketCard(k) {
   <div class="mstate"><div><div class="kpi"><div class="l">${esc(m.name)}</div><div class="v">${k === 'saham' ? nf(m.px, 0) : fpx(m.px, k)}</div></div><div>${cpct(m.r30)} <span class="dim">30 hari</span></div><div style="margin-top:4px"><span class="pill ${cl}">${l} · skor ${m.score}</span></div></div><canvas data-mstate="${k}"></canvas></div></div>`;
 }
 function topList(key, mk, n = 10) {
-  const L = D.assets.filter(a => (mk ? a.m === mk : inM(a)) && a.score >= 45).sort((a, b) => b.P[key] - a.P[key]).slice(0, n);
+  const L = D.assets.filter(a => (mk ? a.m === mk : inM(a)) && a.score >= 45).sort((a, b) => b.P[key] - a.P[key] || (b.Praw?.[key] ?? 0) - (a.Praw?.[key] ?? 0) || b.score - a.score).slice(0, n);
   const mx = L[0] ? L[0].P[key] : 1;
   return `<div class="list">${L.map((a, i) => `<div class="it" data-a="${a.sym}|${a.m}"><span class="dim num" style="width:18px">${i + 1}</span><span class="grow"><b>${esc(a.sym)}</b>${mkTag(a.m)} <span class="dim">${esc(a.setup || a.sector)}</span></span>${cpct(a.r30, 0)}${pBar(a.P[key], mx)}</div>`).join('') || '<div class="dim">Tidak ada kandidat.</div>'}</div>`;
 }
@@ -152,9 +160,11 @@ function home() {
   const sig = mks.flatMap(k => (D.perf[k]?.open || []).map(t => ({ ...t, m: k }))).sort((a, b) => b.in.localeCompare(a.in)).slice(0, 8);
   const hy = D.hype.filter(inM).slice(0, 6);
   const nBuy = D.assets.filter(a => inM(a) && a.score >= 60).length, nAll = D.assets.filter(inM).length;
-  return `<div class="grid ${mks.length === 2 ? 'g2' : ''}">${mks.map(marketCard).join('')}</div>
+  const bear = mks.filter(k => D.market[k] && !D.market[k].above200);
+  const banner = bear.length ? `<div class="card" style="margin-bottom:14px;border-color:rgba(255,181,71,.4);background:rgba(255,181,71,.06)"><b class="dn" style="color:var(--warn)">Pasar ${bear.map(k => k === 'kripto' ? 'kripto' : 'saham').join(' & ')} sedang bearish</b> <span class="mut">— ${bear.map(k => D.market[k].name).join(' & ')} di bawah MA200. Secara historis peluang naik besar jauh lebih kecil di fase ini; utamakan menunggu konfirmasi, posisi kecil, dan cek tab Hindari.</span></div>` : '';
+  return `${banner}<div class="grid ${mks.length === 2 ? 'g2' : ''}">${mks.map(marketCard).join('')}</div>
   <div class="grid g4" style="margin-top:14px">
-    ${mks.map(k => { const p = D.perf[k]; return p ? `<div class="card kpi"><div class="l">Strategi Radar ${k === 'kripto' ? 'kripto' : 'saham'} · 2 th</div><div class="v ${p.total >= 0 ? 'up' : 'dn'}">${pct(p.total, 0)}</div><div class="l">${p.benchName} ${pct(p.bench, 0)} · win ${nf(p.portfolio.win * 100, 0)}%</div></div>` : ''; }).join('')}
+    ${mks.map(k => { const p = D.perf[k]; return p ? `<div class="card kpi"><div class="l">Strategi ${k === 'kripto' ? 'kripto' : 'saham'}: ${esc(p.chosen)} · 2 th</div><div class="v ${p.total >= 0 ? 'up' : 'dn'}">${pct(p.total, 0)}</div><div class="l">${p.benchName} ${pct(p.bench, 0)} · win ${nf(p.portfolio.win * 100, 0)}%</div></div>` : ''; }).join('')}
     <div class="card kpi"><div class="l">Aset sinyal Buy (skor ≥60)</div><div class="v">${nBuy}<span class="dim" style="font-size:14px"> / ${nAll}</span></div><div class="l">breadth ${nf(nBuy / Math.max(1, nAll) * 100, 0)}%</div></div>
     <div class="card kpi"><div class="l">Perlu dihindari</div><div class="v dn">${D.avoid.filter(inM).length}</div><div class="l">lihat tab Hindari</div></div>
   </div>
@@ -179,7 +189,7 @@ function rank() {
   const key = ST.sort || ST.tier;
   const val = a => key.startsWith('p') && a.P[key] != null ? a.P[key] : a[key] ?? -1e9;
   const dir = ST.sort ? ST.dir : -1;
-  L.sort((a, b) => (val(a) - val(b)) * dir);
+  L.sort((a, b) => (val(a) - val(b)) * dir || ((a.Praw?.[ST.tier] ?? 0) - (b.Praw?.[ST.tier] ?? 0)) * dir || (a.score - b.score) * dir);
   const mx = {}; ['p30', 'p100', 'p300', 'p1000'].forEach(k => mx[k] = Math.max(...L.map(a => a.P[k]), 1e-6));
   const setups = [...new Set(D.assets.map(a => a.setup).filter(Boolean))].sort();
   const th = (k, l, cls = '') => `<th class="s ${cls}" data-sort="${k}">${l}${key === k ? (ST.sort && ST.dir === 1 ? ' ↑' : ' ↓') : ''}</th>`;
@@ -189,7 +199,8 @@ function rank() {
     ${['p30', 'p100', 'p300', 'p1000'].map(k => `<td class="${k === ST.tier ? '' : 'hide-m'}" style="${k === ST.tier ? '' : 'opacity:.75'}">${pBar(a.P[k], mx[k])}</td>`).join('')}
     <td class="r num hide-m">${big(a.m === 'kripto' ? a.qv : a.liq, a.m)}</td></tr>`).join('');
   return `<div class="tiers">${Object.keys(TIERL).map(k => `<button class="tier ${ST.tier === k ? 'on' : ''}" data-tier="${k}"><b>Naik ${TIERL[k]}</b><span>${TIERD[k]}</span></button>`).join('')}</div>
-  <p class="note">Peluang = seberapa sering aset dengan kondisi indikator serupa (skor, volatilitas, jarak dari puncak 1 tahun, tren pasar) mencapai kenaikan tersebut dalam ${TIERH[ST.tier]} ke depan, dari ${D.universe.kripto} koin (Binance, ±2,7 th) dan ${D.universe.saham} saham IDX (5 th). Hanya aset yang masih terdaftar, jadi angka cenderung optimistis.</p>
+  <p class="note">Peluang = seberapa sering aset dengan kondisi indikator serupa (skor, volatilitas, jarak dari puncak 1 tahun, tren pasar) mencapai kenaikan tersebut dalam ${TIERH[ST.tier]} ke depan, dari ${D.universe.kripto} koin (Binance, ±2,7 th) dan ${D.universe.saham} saham IDX (5 th). Sudah dikalibrasi dengan uji out-of-sample. Hanya aset yang masih terdaftar, jadi angka cenderung optimistis.</p>
+  <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">${(ST.m === 'all' ? ['kripto', 'saham'] : [ST.m]).map(m => relPill(m, ST.tier)).join('')}</div>
   <div class="toolbar" style="margin-top:12px"><input id="q" placeholder="Cari kode / nama…" value="${esc(ST.q)}">
     <select id="sec"><option value="">Semua sektor</option>${secs.map(s => `<option ${s === ST.sec ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
     <select id="minS">${[[0, 'Semua skor'], [45, 'Skor ≥ 45'], [60, 'Skor ≥ 60 (Buy)'], [75, 'Skor ≥ 75 (Strong)']].map(([v, l]) => `<option value="${v}" ${+ST.minS === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
@@ -224,7 +235,9 @@ function perf() {
     const P = D.perf[k]; if (!P) return '';
     const S = P.portfolio, C = D.calib[k] || {};
     const sets = Object.entries(P.setups).sort((a, b) => b[1].n - a[1].n);
-    return `<h2 style="margin:4px 0 12px;font-size:18px">Strategi Radar · ${k === 'kripto' ? 'Kripto' : 'Saham IDX'} <span class="dim" style="font-size:13px;font-weight:400">${P.start} → ${P.end} · biaya ${nf(P.fee * 100, 1)}% per transaksi pulang-pergi</span></h2>
+    const wait = REG_FILTER(P.chosen) && !P.regimeNow;
+    return `<h2 style="margin:4px 0 12px;font-size:18px">${k === 'kripto' ? 'Kripto' : 'Saham IDX'} · strategi pilihan: ${esc(P.chosen)} <span class="dim" style="font-size:13px;font-weight:400">${P.start} → ${P.end} · biaya ${nf(P.fee * 100, 1)}% pulang-pergi</span></h2>
+    ${wait ? `<div class="card" style="margin-bottom:14px;border-color:rgba(255,181,71,.4);background:rgba(255,181,71,.06)"><b style="color:var(--warn)">Status: MENUNGGU.</b> <span class="mut">${P.benchName} di bawah MA200, strategi ini hanya membuka posisi saat pasar bullish. Tidak ada sinyal beli baru sampai ${P.benchName} kembali di atas MA200.</span></div>` : ''}
     <div class="grid g6">
       <div class="card kpi"><div class="l">Total return</div><div class="v ${P.total >= 0 ? 'up' : 'dn'}">${pct(P.total, 0)}</div><div class="l">${P.benchName} ${pct(P.bench, 0)}</div></div>
       <div class="card kpi"><div class="l">CAGR</div><div class="v">${pct(P.cagr, 0)}</div><div class="l">per tahun</div></div>
@@ -236,12 +249,15 @@ function perf() {
     <div class="grid g3" style="margin-top:14px">
       <div class="card span2"><h3>Kurva ekuitas (skala log)<span class="r"><span class="pill bull">Strategi</span> <span class="pill">${P.benchName}</span></span></h3><canvas class="eq" data-eq="${k}"></canvas></div>
       <div class="card"><h3>Aturan strategi</h3><ol style="margin:0;padding-left:18px;color:#c6cfdc;font-size:13px">
-        <li><b>Beli</b> saat skor indikator naik menembus 70 (MA, MACD, RSI, KDJ, BOLL, SAR, Volume searah) dan harga di atas MA200${k === 'kripto' ? ' (koin baru: BTC di atas MA200)' : ''}.</li>
+        <li><b>Beli</b>: ${esc(P.chosenDesc)}</li>
         <li><b>Jual</b> saat harga close turun di bawah puncak sejak entry − 3×ATR (trailing stop), atau skor jatuh di bawah 35.</li>
         <li>Maks 10 posisi, masing-masing 10% ekuitas; sinyal dengan skor tertinggi didahulukan.</li></ol>
-        ${['p30', 'p100'].map(t => C[t] ? `<p class="note"><b>Uji akurasi peluang ${TIERL[t]}</b> (data sejak ${C[t].from}, tidak dipakai melatih): 10% aset dengan peluang tertinggi benar-benar naik ${TIERL[t]} sebanyak <b class="up">${nf(C[t].top10 * 100, 0)}%</b>, rata-rata semua ${nf(C[t].base * 100, 0)}%, 10% terendah ${nf(C[t].bot10 * 100, 0)}%.</p>` : '').join('')}
+        <li>Dipilih otomatis dari ${P.variants.length} varian berdasarkan hasil paruh pertama (${P.start} → ${P.mid}); paruh kedua = uji jujur.</li>
+        ${['p30', 'p100'].map(t => C[t] ? `<p class="note"><b>Uji akurasi peluang ${TIERL[t]}</b> (sejak ${C[t].from}, tidak dipakai melatih): 10% aset dengan peluang tertinggi naik ${TIERL[t]} sebanyak <b class="${C[t].lift >= 1.15 ? 'up' : 'dn'}">${nf(C[t].top10 * 100, 0)}%</b>, rata-rata ${nf(C[t].base * 100, 0)}%, 10% terendah ${nf(C[t].bot10 * 100, 0)}% → daya pembeda ${rel(k, t).lbl}.</p>` : '').join('')}
       </div>
     </div>
+    <div class="card" style="margin-top:14px"><h3>Perbandingan strategi<span class="r dim">portofolio 10 slot · paruh 1 memilih, paruh 2 menguji</span></h3><div class="tw" style="max-height:none"><table><thead><tr><th>Strategi</th><th class="r">Paruh 1</th><th class="r">Paruh 2 (uji)</th><th class="r">Total 2 th</th><th class="r">Max DD</th><th class="r">Trade 1 / 2</th><th class="r">PF uji</th></tr></thead><tbody>
+      ${P.variants.map(v => `<tr style="${v.name === P.chosen ? 'background:rgba(48,209,139,.07)' : ''}"><td>${v.name === P.chosen ? '<b>✓ ' + esc(v.name) + '</b>' : esc(v.name)}<div class="dim" style="font-size:11.5px;white-space:normal;max-width:420px">${esc(v.desc)}</div></td><td class="r">${cpct(v.train, 0)}</td><td class="r">${cpct(v.test, 0)}</td><td class="r">${cpct(v.total, 0)}</td><td class="r num dn">${pct(v.mdd, 0)}</td><td class="r num">${v.nA} / ${v.nB}</td><td class="r num">${v.pfB == null ? '–' : nf(v.pfB, 2)}</td></tr>`).join('')}</tbody></table></div></div>
     <div class="card" style="margin-top:14px"><h3>Performa per setup<span class="r dim">semua sinyal, tanpa batas slot</span></h3><div class="tw" style="max-height:none"><table><thead><tr><th>Setup</th><th class="r">Trade</th><th class="r">Win</th><th class="r">Rata²</th><th class="r">Median</th><th class="r">PF</th><th class="r">Hari</th><th class="r">Sentuh +30% / +100%</th></tr></thead><tbody>
       ${statRow('Semua sinyal', P.all)}${statRow('Portofolio (10 slot)', P.portfolio)}${sets.map(([n, s]) => statRow(n, s)).join('')}</tbody></table></div></div>
     <div class="grid g2" style="margin:14px 0 26px">
